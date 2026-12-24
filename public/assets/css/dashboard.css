@@ -1,0 +1,137 @@
+/* --------------------------------------------------------------------------
+   Dashboard
+   -------------------------------------------------------------------------- */
+
+.bb-dashboard-sidebar .bb-card {
+    position: sticky;
+    top: 90px;
+}
+
+.bb-dashboard-nav .list-group-item {
+    border: 0;
+    padding: 0.7rem 1rem;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+}
+
+.bb-dashboard-nav .list-group-item.active {
+    background: var(--bb-red);
+    border-color: var(--bb-red);
+    color: #fff;
+}
+
+.bb-dashboard-nav .list-group-item:not(.active):hover {
+    background: rgba(185, 28, 28, 0.07);
+    color: var(--bb-red-dark);
+}
+
+.bb-stat-card .card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.bb-stat-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--bb-muted);
+}
+
+.bb-stat-value {
+    font-size: 1.65rem;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--bb-ink);
+}
+
+.bb-stat-meta {
+    font-size: 0.8rem;
+    color: var(--bb-muted);
+}
+
+/* --------------------------------------------------------------------------
+   Avatars & ratings
+   -------------------------------------------------------------------------- */
+
+.bb-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #fff;
+    background: linear-gradient(135deg, var(--bb-red), var(--bb-ink));
+    text-transform: uppercase;
+}
+
+.bb-avatar-sm {
+    width: 1.85rem;
+    height: 1.85rem;
+    font-size: 0.68rem;
+}
+
+.bb-avatar-lg {
+    width: 4rem;
+    height: 4rem;
+    font-size: 1.25rem;
+}
+
+.bb-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1rem;
+    color: #f59e0b;
+    line-height: 1;
+}
+
+.bb-rating-value {
+    margin-left: 0.35rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--bb-ink);
+}
+
+/* --------------------------------------------------------------------------
+   Forms
+   -------------------------------------------------------------------------- */
+
+.bb-sale-fields {
+    margin-bottom: 0.25rem;
+}
+
+.bb-sale-fields .input-group-text {
+    min-width: 3.6rem;
+    justify-content: center;
+    font-weight: 600;
+    color: var(--bb-muted);
+}
+
+.form-label {
+    font-weight: 500;
+}
+
+/* --------------------------------------------------------------------------
+   Tables
+   -------------------------------------------------------------------------- */
+
+.table > :not(caption) > * > * {
+    padding-block: 0.7rem;
+}
+
+.table > thead th {
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--bb-muted);
+    border-bottom-width: 1px;
+}

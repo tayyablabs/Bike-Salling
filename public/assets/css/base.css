@@ -1,0 +1,158 @@
+/* ==========================================================================
+   Bike Bazaar — Bootstrap 5 add-ons
+   Loaded after bootstrap.min.css. Keep component styling in Bootstrap where
+   possible and use these classes for marketplace-specific touches.
+   ========================================================================== */
+
+:root {
+    --bb-red: #b91c1c;
+    --bb-red-dark: #7f1d1d;
+    --bb-ink: #171717;
+    --bb-muted: #6b7280;
+    --bb-surface: #ffffff;
+    --bb-radius: 0.9rem;
+    --bb-radius-lg: 1.25rem;
+    --bb-shadow: 0 0.35rem 1.4rem rgba(23, 23, 23, 0.07);
+    --bb-shadow-hover: 0 0.9rem 2.4rem rgba(23, 23, 23, 0.13);
+}
+
+body {
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+    outline: 3px solid rgba(185, 28, 28, 0.35);
+    outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------------------
+   Layout helpers
+   -------------------------------------------------------------------------- */
+
+.bb-shell {
+    flex: 1 0 auto;
+    background:
+        radial-gradient(circle at 100% 0, rgba(185, 28, 28, 0.05), transparent 42%),
+        radial-gradient(circle at 0 100%, rgba(23, 23, 23, 0.045), transparent 40%);
+}
+
+.bb-skip-link {
+    position: absolute;
+    left: 1rem;
+    top: -4rem;
+    z-index: 1100;
+    padding: 0.6rem 1rem;
+    border-radius: 0.5rem;
+    background: var(--bb-ink);
+    color: #fff;
+    text-decoration: none;
+    transition: top 0.15s ease-in-out;
+}
+
+.bb-skip-link:focus {
+    top: 1rem;
+    color: #fff;
+}
+
+/* --------------------------------------------------------------------------
+   Navigation & branding
+   -------------------------------------------------------------------------- */
+
+.bb-navbar {
+    min-height: 72px;
+    box-shadow: 0 1px 0 rgba(23, 23, 23, 0.06);
+    backdrop-filter: saturate(180%) blur(8px);
+}
+
+.bb-navbar .navbar-brand {
+    letter-spacing: -0.02em;
+}
+
+.bb-logo-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.55rem;
+    background: #fff;
+    line-height: 1;
+}
+
+.bb-logo-wrap-footer {
+    padding: 0.4rem 0.7rem;
+    border-radius: 0.7rem;
+}
+
+.bb-logo {
+    display: block;
+    width: auto;
+    height: 38px;
+    max-width: 120px;
+    object-fit: contain;
+}
+
+.bb-logo-wrap-footer .bb-logo {
+    height: 46px;
+    max-width: 140px;
+}
+
+.bb-role-badge {
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.38rem 0.55rem;
+}
+
+.bb-navbar .nav-link {
+    font-weight: 500;
+    border-radius: 0.5rem;
+    padding-inline: 0.75rem;
+}
+
+.bb-navbar .nav-link:hover,
+.bb-navbar .nav-link:focus-visible {
+    background: rgba(23, 23, 23, 0.05);
+}
+
+.bb-navbar .nav-link.active {
+    color: var(--bb-red);
+    background: rgba(185, 28, 28, 0.08);
+}
+
+/* --------------------------------------------------------------------------
+   Authentication pages
+   -------------------------------------------------------------------------- */
+
+.bb-auth-shell {
+    background:
+        radial-gradient(circle at 8% 10%, rgba(185, 28, 28, 0.08), transparent 32%),
+        radial-gradient(circle at 92% 90%, rgba(23, 23, 23, 0.06), transparent 38%);
+}
+
+.bb-auth-card {
+    border-radius: 1.25rem;
+    box-shadow: 0 1.2rem 3rem rgba(23, 23, 23, 0.1);
+}
+
+.bb-auth-logo .bb-logo {
+    height: 52px;
+    max-width: 165px;
+}
+
+.bb-auth-benefit {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+    padding: 1rem 0;
+    border-bottom: 1px solid rgba(23, 23, 23, 0.08);
+}
+
+.bb-auth-benefit:last-child {
+    border-bottom: 0;
+}
+
+.bb-password-toggle {
+    border-left: 0;
+    background: #fff;
+}

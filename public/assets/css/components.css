@@ -1,0 +1,154 @@
+/* --------------------------------------------------------------------------
+   Shared surfaces
+   -------------------------------------------------------------------------- */
+
+.bb-card {
+    border-radius: var(--bb-radius);
+    box-shadow: var(--bb-shadow);
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.bb-card > .card-header {
+    border-bottom-color: rgba(23, 23, 23, 0.07);
+    font-weight: 600;
+}
+
+.bb-card:hover {
+    box-shadow: var(--bb-shadow-hover);
+}
+
+.bb-bike-card img {
+    transition: transform 0.35s ease;
+}
+
+.bb-bike-card:hover img {
+    transform: scale(1.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bb-bike-card img,
+    .bb-card {
+        transition: none;
+    }
+}
+
+.bb-thumb {
+    width: 3.25rem;
+    height: 3.25rem;
+    flex: 0 0 auto;
+    border-radius: 0.55rem;
+    object-fit: cover;
+    background: #e9ecef;
+}
+
+.bb-cart-image {
+    width: 100%;
+    max-width: 7.5rem;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+}
+
+.bb-detail-image {
+    aspect-ratio: 4 / 3;
+    border-radius: var(--bb-radius);
+    background: #e9ecef;
+}
+
+.bb-listing-image {
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+}
+
+.bb-scroll-list {
+    max-height: 24rem;
+    overflow-y: auto;
+}
+
+/* --------------------------------------------------------------------------
+   Type accents
+   -------------------------------------------------------------------------- */
+
+.bb-eyebrow {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    margin-bottom: 0.35rem;
+}
+
+.bb-eyebrow-badge {
+    letter-spacing: 0.1em;
+    font-weight: 600;
+    padding: 0.55rem 0.8rem;
+}
+
+.bb-step-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #fff;
+    background: var(--bb-red);
+    box-shadow: 0 0.4rem 1rem rgba(185, 28, 28, 0.28);
+}
+
+/* --------------------------------------------------------------------------
+   Hero
+   -------------------------------------------------------------------------- */
+
+.bb-hero {
+    position: relative;
+    overflow: hidden;
+    background:
+        radial-gradient(circle at 18% 20%, rgba(185, 28, 28, 0.55), transparent 38%),
+        radial-gradient(circle at 85% 85%, rgba(185, 28, 28, 0.28), transparent 45%),
+        linear-gradient(135deg, #0b0b0c 0%, #1c1917 55%, #2a1212 100%);
+}
+
+.bb-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 42px 42px;
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), transparent 80%);
+    pointer-events: none;
+}
+
+.bb-hero > .container-fluid {
+    position: relative;
+    z-index: 1;
+}
+
+.bb-hero-stat {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.15rem;
+    height: 100%;
+    padding: 1rem 1.1rem;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0.9rem;
+    background: rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(6px);
+}
+
+.bb-hero-stat strong {
+    font-size: 1.55rem;
+    line-height: 1.1;
+    color: #fff;
+}
+
+.bb-hero-stat span {
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.65);
+}

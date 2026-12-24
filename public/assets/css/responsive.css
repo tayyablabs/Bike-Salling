@@ -1,0 +1,109 @@
+/* --------------------------------------------------------------------------
+   Small screens
+   -------------------------------------------------------------------------- */
+
+
+@media (max-width: 991.98px) {
+    .bb-dashboard-sidebar .bb-card {
+        position: static;
+    }
+
+    .bb-stat-value {
+        font-size: 1.4rem;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .bb-hero-stat strong {
+        font-size: 1.3rem;
+    }
+
+    .bb-cart-image {
+        max-width: 5.5rem;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   JavaScript enhancements
+   -------------------------------------------------------------------------- */
+
+/* Listing photo preview (sell.php, edit-listing.php) */
+.bb-image-preview {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    margin-top: 0.75rem;
+    padding: 0.65rem;
+    border: 1px solid rgba(23, 23, 23, 0.1);
+    border-radius: 0.7rem;
+    background: #fff;
+}
+
+.bb-image-preview-img {
+    width: 96px;
+    height: 72px;
+    flex: 0 0 auto;
+    object-fit: cover;
+    border-radius: 0.5rem;
+}
+
+.bb-image-preview-meta {
+    font-size: 0.85rem;
+    color: var(--bb-muted);
+    word-break: break-word;
+}
+
+/* Password strength meter (signup.php) */
+.bb-password-strength {
+    margin-top: 0.5rem;
+}
+
+.bb-strength-bar {
+    height: 0.4rem;
+    border-radius: 999px;
+    background: rgba(23, 23, 23, 0.08);
+    overflow: hidden;
+}
+
+.bb-strength-bar > span {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: inherit;
+    transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.bb-strength-label {
+    color: var(--bb-muted);
+}
+
+/* Character counter under textareas */
+.bb-char-counter {
+    margin-top: 0.25rem;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Bid form live feedback */
+.bb-bid-feedback {
+    min-height: 1.1rem;
+}
+
+/* Admin table search toolbar */
+.bb-table-toolbar {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid rgba(23, 23, 23, 0.07);
+}
+
+.bb-table-toolbar .bb-table-search {
+    max-width: 18rem;
+}
+
+.bb-table-toolbar .bb-table-count {
+    font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bb-strength-bar > span {
+        transition: none;
+    }
+}

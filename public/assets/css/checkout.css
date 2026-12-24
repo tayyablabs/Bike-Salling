@@ -1,0 +1,95 @@
+/* Checkout, payment, policy, and pagination components. */
+
+.bb-checkout-summary {
+    position: sticky;
+    top: 90px;
+}
+
+.bb-trust-item {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    padding: 0.85rem 0;
+    border-bottom: 1px solid rgba(23, 23, 23, 0.07);
+}
+
+.bb-trust-item:last-child {
+    border-bottom: 0;
+}
+
+.bb-trust-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    color: var(--bb-red);
+    background: rgba(185, 28, 28, 0.1);
+}
+
+.bb-payment-method {
+    border: 1px solid rgba(23, 23, 23, 0.12);
+    border-radius: var(--bb-radius);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.bb-payment-method:has(input:checked) {
+    border-color: var(--bb-red);
+    box-shadow: 0 0 0 0.2rem rgba(185, 28, 28, 0.12);
+}
+
+.bb-card-preview {
+    border-radius: 1rem;
+    min-height: 11rem;
+    color: #fff;
+    background:
+        radial-gradient(circle at 90% 10%, rgba(255, 255, 255, 0.22), transparent 35%),
+        linear-gradient(135deg, #1c1917 0%, #7f1d1d 100%);
+    box-shadow: 0 0.8rem 2rem rgba(127, 29, 29, 0.24);
+}
+
+.bb-card-preview .bb-card-number {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.12em;
+}
+
+.bb-policy {
+    max-width: 58rem;
+}
+
+.bb-policy h2 {
+    margin-top: 2.25rem;
+    font-size: 1.25rem;
+}
+
+.bb-policy p,
+.bb-policy li {
+    color: #4b5563;
+    line-height: 1.75;
+}
+
+.bb-policy .bb-policy-meta {
+    color: var(--bb-muted);
+    font-size: 0.85rem;
+}
+
+.bb-pagination .page-link {
+    color: var(--bb-ink);
+    border-color: rgba(23, 23, 23, 0.12);
+    font-weight: 600;
+    min-width: 2.5rem;
+    text-align: center;
+}
+
+.bb-pagination .page-item.active .page-link {
+    background: var(--bb-red);
+    border-color: var(--bb-red);
+    color: #fff;
+}
+
+.bb-pagination .page-link:hover {
+    color: var(--bb-red-dark);
+    background: rgba(185, 28, 28, 0.08);
+}
