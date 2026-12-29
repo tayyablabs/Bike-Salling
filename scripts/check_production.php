@@ -116,7 +116,7 @@ if ($pdo instanceof PDO) {
         $adminCount = (int) $pdo->query("SELECT COUNT(*) FROM bb_users WHERE role = 'admin' AND status = 'active'")->fetchColumn();
         $demoCount = (int) $pdo->query("SELECT COUNT(*) FROM bb_users WHERE email LIKE '%@bikebazaar.pk'")->fetchColumn();
         $check('Real administrator account exists', $adminCount > 0, 'Create one with: php scripts/create_admin.php admin@your-domain.example');
-        $check('No demo seed accounts present', $demoCount === 0, 'Demo accounts (@bikebazaar.pk) were found. Import database/schema.sql into a clean database instead of setup.sql.', true);
+        $check('No demo accounts present', $demoCount === 0, 'Demo accounts (@bikebazaar.pk) were found. Use a clean production database from database/schema.sql.', true);
     }
 }
 

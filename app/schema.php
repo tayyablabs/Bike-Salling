@@ -8,7 +8,7 @@ const SCHEMA_VERSION = '2026_12_escrow_bank';
  * Lightweight schema upgrade helper.
  *
  * Existing installations get the new marketplace tables and columns on their
- * first request. Fresh installations still use database/setup.sql. Set
+ * first request. Fresh installations can import database/schema.sql. Set
  * BB_AUTO_MIGRATE=0 to disable this and apply schema changes deliberately.
  */
 
