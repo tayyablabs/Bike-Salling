@@ -23,7 +23,14 @@
                 data: $form.serialize(),
                 dataType: "json"
             }).done(function (response) {
-                var stars = "★".repeat(response.rating);
+                if (!response || response.success === false || response.ok === false || !response.message) {
+                    $status.addClass("text-danger").text((response && response.message)
+                        || "Your review could not be submitted. Please try again.");
+                    $button.prop("disabled", false);
+                    return;
+                }
+
+                var stars = "★".repeat(Math.max(0, Math.min(5, parseInt(response.rating, 10) || 0)));
                 var $success = $('<div class="alert alert-success mb-0 d-flex flex-wrap align-items-center gap-2"></div>');
                 $success.append($("<i>").addClass("bi bi-check-circle"));
                 $success.append($("<span>").text(response.message + " " + stars));

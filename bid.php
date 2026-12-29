@@ -26,8 +26,15 @@ if (!$bikeId) {
 $rawAmount = trim((string) ($_POST['amount'] ?? ''));
 $amount = filter_var($rawAmount, FILTER_VALIDATE_FLOAT);
 
-if ($amount === false || $amount === null || $amount <= 0 || $amount > 9999999999.99) {
-    flash('Enter a valid bid amount.', 'error');
+if (
+    preg_match('/^\d{1,10}(?:\.\d{1,2})?$/', $rawAmount) !== 1
+    || $amount === false
+    || $amount === null
+    || !is_finite((float) $amount)
+    || $amount <= 0
+    || $amount > 9999999999.99
+) {
+    flash('Enter a valid bid amount with up to 2 decimal places.', 'error');
     redirect($back);
 }
 

@@ -17,8 +17,29 @@
         return value < 10 ? "0" + value : String(value);
     };
 
+    // Optional: <body data-server-now="<?= date('c') ?>"> corrects a wrong device clock.
+    var serverNow = Date.parse(document.body.getAttribute("data-server-now") || "");
+    var offset = Number.isNaN(serverNow) ? 0 : serverNow - Date.now();
+
+    // Reload at most once per auction end time, even across page loads.
+    var reloadOnce = function (end) {
+        var key = "bb-ended:" + window.location.pathname + window.location.search + ":" + end;
+        try {
+            if (window.sessionStorage.getItem(key)) {
+                return;
+            }
+            window.sessionStorage.setItem(key, "1");
+        } catch (error) {
+            return; // Without storage a reload loop cannot be prevented.
+        }
+        window.bbCountdownReloaded = true;
+        window.setTimeout(function () {
+            window.location.reload();
+        }, 4000);
+    };
+
     var render = function () {
-        var now = Date.now();
+        var now = Date.now() + offset;
 
         countdowns.forEach(function (element) {
             var raw = element.getAttribute("data-countdown");
@@ -35,10 +56,7 @@
                 element.classList.add("text-secondary");
 
                 if (element.hasAttribute("data-countdown-reload") && !window.bbCountdownReloaded) {
-                    window.bbCountdownReloaded = true;
-                    window.setTimeout(function () {
-                        window.location.reload();
-                    }, 4000);
+                    reloadOnce(end);
                 }
 
                 return;

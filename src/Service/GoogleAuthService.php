@@ -35,11 +35,12 @@ final class GoogleAuthService
             'started_at' => time(),
             'next' => $next,
             'allow_create' => $allowCreate,
+            'flow' => $allowCreate ? 'signup' : 'login',
         ];
 
         return 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query([
-            'client_id' => $this->configuration['client_id'],
-            'redirect_uri' => $this->configuration['redirect_uri'],
+            'client_id' => trim((string) $this->configuration['client_id']),
+            'redirect_uri' => $this->redirectUri(),
             'response_type' => 'code',
             'scope' => 'openid email profile',
             'state' => $state,
@@ -76,9 +77,9 @@ final class GoogleAuthService
             'https://oauth2.googleapis.com/token',
             [
                 'code' => $code,
-                'client_id' => $this->configuration['client_id'],
-                'client_secret' => $this->configuration['client_secret'],
-                'redirect_uri' => $this->configuration['redirect_uri'],
+                'client_id' => trim((string) $this->configuration['client_id']),
+                'client_secret' => trim((string) $this->configuration['client_secret']),
+                'redirect_uri' => $this->redirectUri(),
                 'grant_type' => 'authorization_code',
                 'code_verifier' => $pending['verifier'],
             ],
@@ -127,15 +128,33 @@ final class GoogleAuthService
 
     private function assertConfigured(): void
     {
-        foreach (['client_id', 'client_secret', 'redirect_uri'] as $key) {
-            if (!isset($this->configuration[$key]) || (string) $this->configuration[$key] === '') {
+        foreach (['client_id', 'client_secret'] as $key) {
+            if (!isset($this->configuration[$key]) || trim((string) $this->configuration[$key]) === '') {
                 throw new RuntimeException('Google sign-in is not configured on this server.');
             }
+        }
+
+        $redirectUri = $this->redirectUri();
+        $scheme = strtolower((string) parse_url($redirectUri, PHP_URL_SCHEME));
+        if ($redirectUri === '' || filter_var($redirectUri, FILTER_VALIDATE_URL) === false
+            || !in_array($scheme, ['http', 'https'], true)) {
+            throw new RuntimeException('Google sign-in redirect URI is invalid. Check BB_GOOGLE_REDIRECT_URI.');
         }
 
         if (!function_exists('curl_init')) {
             throw new RuntimeException('Google sign-in requires the PHP cURL extension.');
         }
+    }
+
+    private function redirectUri(): string
+    {
+        $configured = trim((string) ($this->configuration['redirect_uri'] ?? ''));
+
+        if ($configured !== '') {
+            return $configured;
+        }
+
+        return function_exists('google_redirect_uri') ? (string) google_redirect_uri() : '';
     }
 
     /**

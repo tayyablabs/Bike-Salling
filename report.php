@@ -38,11 +38,12 @@ if ($orderId > 0) {
          FROM bb_orders o
          INNER JOIN bb_bikes b ON b.id = o.bike_id
          INNER JOIN bb_users seller ON seller.id = o.seller_id
-         WHERE o.id = :id AND (o.buyer_id = :user_id OR o.seller_id = :user_id) LIMIT 1'
+         WHERE o.id = :id AND (o.buyer_id = :buyer_id OR o.seller_id = :seller_id) LIMIT 1'
     );
     $statement->execute([
-        'id'      => $orderId,
-        'user_id' => $userId,
+        'id'        => $orderId,
+        'buyer_id'  => $userId,
+        'seller_id' => $userId,
     ]);
     $order = $statement->fetch() ?: null;
 
@@ -91,8 +92,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!array_key_exists($form['category'], $categories)) {
         $error = 'Choose a valid report category.';
-    } elseif (mb_strlen($form['details']) < 15 || mb_strlen($form['details']) > 3000) {
-        $error = 'Describe the problem in 15 to 3000 characters.';
+    } elseif (mb_strlen($form['details']) < 15 || mb_strlen($form['details']) > 3000 || !valid_multiline_text($form['details'], 3000)) {
+        $error = 'Describe the problem in 15 to 3000 characters without control characters.';
     } else {
         try {
             $insert = $pdo->prepare(

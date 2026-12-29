@@ -9,11 +9,16 @@
             return;
         }
 
+        // Keeps JSON <script> data (used by the gallery) and removes runnable scripts.
         function parseSection(html) {
-            var parsed = $.parseHTML(html, document, false) || [];
-            var $document = $(parsed);
-
-            return $document.filter("#bikes").add($document.find("#bikes")).first();
+            var section = new DOMParser().parseFromString(html, "text/html").getElementById("bikes");
+            if (!section) {
+                return $();
+            }
+            section.querySelectorAll('script:not([type="application/json"])').forEach(function (script) {
+                script.remove();
+            });
+            return $(document.importNode(section, true));
         }
 
         function setLoadMore(nextHref) {
@@ -71,7 +76,8 @@
                     return;
                 }
 
-                $section.html($updatedSection.html());
+                var hadFocus = $section[0].contains(document.activeElement);
+                $section.empty().append($updatedSection.contents());
                 refreshLoadMore();
 
                 if (updateHistory) {
@@ -80,6 +86,9 @@
                 }
 
                 $("#marketplace-ajax-status").text("Motorcycle listings updated.");
+                if (hadFocus) {
+                    $section.attr("tabindex", "-1")[0].focus({ preventScroll: true });
+                }
                 document.dispatchEvent(new CustomEvent("bb:marketplace-updated"));
             });
 
@@ -127,7 +136,15 @@
                     return;
                 }
 
-                $nextGrid.children().appendTo($currentGrid);
+                var $added = $nextGrid.children();
+                $added.appendTo($currentGrid);
+                // Gallery data placed outside the grid must come across too.
+                $updatedSection.find('script[type="application/json"][id]').each(function () {
+                    if (!document.getElementById(this.id)) {
+                        $section.append(this);
+                    }
+                });
+                $added.first().find("a, button").first().trigger("focus");
 
                 var $nextLink = $updatedSection.find('.bb-pagination a[aria-label="Next page"]').filter(function () {
                     return !$(this).closest(".disabled").length;
@@ -146,8 +163,8 @@
             request.always(function () {
                 if (activeRequest === request) {
                     activeRequest = null;
-                    $("#marketplace-load-more").prop("disabled", false).text(originalText);
                 }
+                $button.prop("disabled", false).text(originalText);
             });
         }
 

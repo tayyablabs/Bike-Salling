@@ -26,29 +26,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     try {
         if ($action === 'profile_save') {
-            $fullName = trim((string) ($_POST['full_name'] ?? ''));
-            $email = trim((string) ($_POST['email'] ?? ''));
-            $phone = trim((string) ($_POST['phone'] ?? ''));
-            $cnic = preg_replace('/\D+/', '', (string) ($_POST['cnic'] ?? '')) ?? '';
-            $businessName = trim((string) ($_POST['business_name'] ?? ''));
-            $businessAddress = trim((string) ($_POST['business_address'] ?? ''));
-            $city = trim((string) ($_POST['city'] ?? ''));
+            $fullName = normalize_single_line((string) ($_POST['full_name'] ?? ''));
+            $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+            $phone = normalize_phone((string) ($_POST['phone'] ?? ''));
+            $cnic = normalize_cnic_digits((string) ($_POST['cnic'] ?? ''));
+            $businessName = normalize_single_line((string) ($_POST['business_name'] ?? ''));
+            $businessAddress = normalize_single_line((string) ($_POST['business_address'] ?? ''));
+            $city = normalize_single_line((string) ($_POST['city'] ?? ''));
             $bio = trim((string) ($_POST['seller_bio'] ?? ''));
 
-            if ($fullName === '' || mb_strlen($fullName) > 120) {
-                throw new RuntimeException('Enter the seller name up to 120 characters.');
+            if (!valid_person_name($fullName, 2, 120)) {
+                throw new RuntimeException('Enter the seller name using letters, spaces, hyphens, or apostrophes (up to 120 characters).');
             }
 
-            if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 190) {
+            if (!valid_email_address($email)) {
                 throw new RuntimeException('Enter a valid email address.');
             }
 
-            if ($cnic !== '' && strlen($cnic) !== 13) {
+            if (!valid_phone_number($phone)) {
+                throw new RuntimeException('Enter a valid phone number (7–15 digits), or leave it blank.');
+            }
+
+            if ($cnic !== '' && !valid_cnic($cnic)) {
                 throw new RuntimeException('CNIC must contain 13 digits.');
             }
 
-            if (mb_strlen($businessName) > 150 || mb_strlen($businessAddress) > 255 || mb_strlen($city) > 100 || mb_strlen($bio) > 2000) {
-                throw new RuntimeException('One of the profile fields is too long.');
+            if ($businessName !== '' && !valid_business_name($businessName)) {
+                throw new RuntimeException('Enter a valid business name up to 150 characters.');
+            }
+
+            if ($businessAddress !== '' && (
+                mb_strlen($businessAddress) < 5
+                || mb_strlen($businessAddress) > 255
+                || !valid_multiline_text($businessAddress, 255)
+            )) {
+                throw new RuntimeException('Enter a valid business address between 5 and 255 characters.');
+            }
+
+            if ($city !== '' && !valid_place_name($city, 2, 100)) {
+                throw new RuntimeException('Enter a valid city name up to 100 characters.');
+            }
+
+            if (!valid_multiline_text($bio, 2000)) {
+                throw new RuntimeException('The about field must be 2000 characters or fewer.');
             }
 
             $check = $pdo->prepare('SELECT COUNT(*) FROM bb_users WHERE email = :email AND id <> :id');
@@ -90,8 +110,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Choose a valid verification status.');
             }
 
-            if (mb_strlen($note) > 500) {
-                throw new RuntimeException('The verification note must be 500 characters or fewer.');
+            if (!valid_multiline_text($note, 500)) {
+                throw new RuntimeException('The verification note must be 500 characters or fewer without control characters.');
             }
 
             $update = $pdo->prepare(
@@ -118,6 +138,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'seller.php?tab=profile'
             );
             flash('Verification updated to ' . verification_label($verification) . '.');
+        } elseif ($action === 'bank_verification') {
+            $bankStatus = (string) ($_POST['bank_verification_status'] ?? '');
+            $bankNote = trim((string) ($_POST['bank_verification_note'] ?? ''));
+
+            if (!in_array($bankStatus, ['unverified', 'pending', 'verified', 'rejected'], true)) {
+                throw new RuntimeException('Choose a valid bank verification status.');
+            }
+
+            if (!valid_multiline_text($bankNote, 500)) {
+                throw new RuntimeException('The bank review note must be 500 characters or fewer without control characters.');
+            }
+
+            $bankHolder = [
+                'bank_name'                => $seller['bank_name'] ?? null,
+                'bank_account_title'       => $seller['bank_account_title'] ?? null,
+                'bank_account_number'      => $seller['bank_account_number'] ?? null,
+                'bank_verification_status' => $bankStatus,
+            ];
+
+            if ($bankStatus === 'verified' && !seller_bank_ready($bankHolder)) {
+                throw new RuntimeException('Complete bank name, account title, and valid account number are required before marking the bank verified.');
+            }
+
+            $update = $pdo->prepare(
+                'UPDATE bb_users
+                 SET bank_verification_status = :status,
+                     bank_verified_at = :verified_at,
+                     bank_verification_note = :note
+                 WHERE id = :id'
+            );
+            $update->execute([
+                'status'      => $bankStatus,
+                'verified_at' => $bankStatus === 'verified' ? date('Y-m-d H:i:s') : null,
+                'note'        => $bankNote !== '' ? $bankNote : null,
+                'id'          => $sellerId,
+            ]);
+
+            log_admin_activity(
+                $adminId,
+                'seller_bank_verification',
+                'user',
+                $sellerId,
+                $seller['full_name'] . ' · ' . bank_verification_label($bankStatus)
+            );
+            notify_user(
+                $sellerId,
+                $bankStatus === 'verified' ? 'Seller bank account verified' : 'Bank verification status updated',
+                $bankStatus === 'verified'
+                    ? 'Your bank account was verified by the admin team. Escrow payouts can now be released to this account.'
+                    : 'Your bank verification status is now ' . bank_verification_label($bankStatus) . '.'
+                        . ($bankNote !== '' ? ' Admin note: ' . $bankNote : ''),
+                $bankStatus === 'verified' ? 'success' : ($bankStatus === 'rejected' ? 'warning' : 'info'),
+                'seller.php?tab=profile'
+            );
+            flash('Bank verification set to ' . bank_verification_label($bankStatus) . '.');
         } elseif ($action === 'trust') {
             $trust = (string) ($_POST['trust_status'] ?? '');
 
@@ -163,15 +238,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             flash('Seller account is now ' . $status . '.');
         } elseif ($action === 'agreement_save') {
-            $title = trim((string) ($_POST['title'] ?? ''));
+            $title = normalize_single_line((string) ($_POST['title'] ?? ''));
             $terms = trim((string) ($_POST['terms'] ?? ''));
             $rate = filter_input(INPUT_POST, 'commission_rate', FILTER_VALIDATE_FLOAT);
             $status = (string) ($_POST['status'] ?? 'pending');
             $startsAt = trim((string) ($_POST['starts_at'] ?? ''));
             $endsAt = trim((string) ($_POST['ends_at'] ?? ''));
 
-            if ($title === '' || mb_strlen($title) > 180) {
-                throw new RuntimeException('Enter an agreement title up to 180 characters.');
+            if (!valid_short_text($title, 2, 180)) {
+                throw new RuntimeException('Enter an agreement title up to 180 characters without control characters.');
             }
 
             if ($rate === false || $rate === null || $rate < 0 || $rate > 50) {
@@ -182,16 +257,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Choose a valid agreement status.');
             }
 
-            if ($startsAt !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $startsAt)) {
+            if ($startsAt !== '' && !valid_iso_date($startsAt)) {
                 throw new RuntimeException('Enter a valid start date.');
             }
 
-            if ($endsAt !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endsAt)) {
+            if ($endsAt !== '' && !valid_iso_date($endsAt)) {
                 throw new RuntimeException('Enter a valid end date.');
             }
 
             if ($startsAt !== '' && $endsAt !== '' && $endsAt < $startsAt) {
                 throw new RuntimeException('The end date must be after the start date.');
+            }
+
+            if (!valid_multiline_text($terms, 5000)) {
+                throw new RuntimeException('Agreement terms must be 5000 characters or fewer without control characters.');
             }
 
             $pdo->beginTransaction();
@@ -241,7 +320,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $status = (string) ($_POST['status'] ?? 'pending');
             $note = trim((string) ($_POST['note'] ?? ''));
 
-            if ($amount === false || $amount === null || $amount <= 0) {
+            if ($amount === false || $amount === null || $amount <= 0 || $amount > 100000000) {
                 throw new RuntimeException('Enter a positive payout amount.');
             }
 
@@ -253,19 +332,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Choose a valid payout status.');
             }
 
+            if ($status !== 'cancelled' && !seller_bank_ready($seller)) {
+                throw new RuntimeException('Verify the seller bank details before recording a payout.');
+            }
+
+            if ($status === 'paid' && !escrow_valid_reference($reference, 4, 100)) {
+                throw new RuntimeException('Enter the payout reference sent to the seller (4–100 characters).');
+            }
+
+            if ($reference !== '' && !escrow_valid_reference($reference, 3, 100)) {
+                throw new RuntimeException('Enter a valid payout reference (3–100 characters).');
+            }
+
+            if (!valid_multiline_text($note, 500)) {
+                throw new RuntimeException('The payout note must be 500 characters or fewer without control characters.');
+            }
+
             $insert = $pdo->prepare(
-                'INSERT INTO bb_payouts (seller_id, amount, method, reference_code, status, note, created_by, paid_at)
-                 VALUES (:seller_id, :amount, :method, :reference, :status, :note, :created_by, :paid_at)'
+                'INSERT INTO bb_payouts
+                    (seller_id, amount, commission_amount, method, reference_code, bank_name,
+                     bank_account_title, bank_account_number, status, note, created_by, paid_at)
+                 VALUES
+                    (:seller_id, :amount, 0, :method, :reference, :bank_name,
+                     :bank_account_title, :bank_account_number, :status, :note, :created_by, :paid_at)'
             );
             $insert->execute([
-                'seller_id'  => $sellerId,
-                'amount'     => $amount,
-                'method'     => $method,
-                'reference'  => $reference !== '' ? $reference : null,
-                'status'     => $status,
-                'note'       => $note !== '' ? $note : null,
-                'created_by' => $adminId,
-                'paid_at'    => $status === 'paid' ? date('Y-m-d H:i:s') : null,
+                'seller_id'           => $sellerId,
+                'amount'              => round((float) $amount, 2),
+                'method'              => $method,
+                'reference'           => $reference !== '' ? $reference : null,
+                'bank_name'           => $seller['bank_name'] ?? null,
+                'bank_account_title'  => $seller['bank_account_title'] ?? null,
+                'bank_account_number' => $seller['bank_account_number'] ?? null,
+                'status'              => $status,
+                'note'                => $note !== '' ? $note : null,
+                'created_by'          => $adminId,
+                'paid_at'             => $status === 'paid' ? date('Y-m-d H:i:s') : null,
             ]);
             $payoutId = (int) $pdo->lastInsertId();
 
@@ -284,8 +386,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = trim((string) ($_POST['message'] ?? ''));
             $type = (string) ($_POST['type'] ?? 'info');
 
-            if ($title === '' || mb_strlen($title) > 180 || $message === '' || mb_strlen($message) > 5000) {
-                throw new RuntimeException('Enter a title and message.');
+            $title = normalize_single_line($title);
+            $message = trim($message);
+
+            if (!valid_short_text($title, 2, 180) || $message === '' || !valid_multiline_text($message, 5000)) {
+                throw new RuntimeException('Enter a valid title and message without control characters.');
             }
 
             if (!in_array($type, ['info', 'success', 'warning', 'danger'], true)) {
@@ -586,6 +691,51 @@ require VIEW_PATH . '/header.php';
                         </div>
 
                         <div class="card bb-card border-0 mb-4">
+                            <div class="card-header bg-transparent d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <h2 class="h5 mb-0">Seller bank account</h2>
+                                <?= status_badge($seller['bank_verification_status'] ?? 'unverified', bank_verification_label($seller['bank_verification_status'] ?? 'unverified')) ?>
+                            </div>
+                            <div class="card-body">
+                                <?php if (trim((string) ($seller['bank_account_number'] ?? '')) === ''): ?>
+                                    <p class="small text-secondary">The seller has not added bank details yet.</p>
+                                <?php else: ?>
+                                    <dl class="row small mb-3">
+                                        <dt class="col-5 text-secondary fw-normal">Bank</dt>
+                                        <dd class="col-7 text-end"><?= e($seller['bank_name'] ?: '—') ?></dd>
+                                        <dt class="col-5 text-secondary fw-normal">Account title</dt>
+                                        <dd class="col-7 text-end"><?= e($seller['bank_account_title'] ?: '—') ?></dd>
+                                        <dt class="col-5 text-secondary fw-normal">Account / IBAN</dt>
+                                        <dd class="col-7 text-end text-break font-monospace" title="Full account number for admin verification"><?= e((string) $seller['bank_account_number']) ?></dd>
+                                        <dt class="col-5 text-secondary fw-normal">Reviewed</dt>
+                                        <dd class="col-7 text-end"><?= !empty($seller['bank_verified_at']) ? e(format_datetime($seller['bank_verified_at'])) : '—' ?></dd>
+                                    </dl>
+                                <?php endif; ?>
+                                <?php if (!empty($seller['bank_verification_note'])): ?>
+                                    <div class="alert alert-light border small mb-3"><?= nl2br(e($seller['bank_verification_note'])) ?></div>
+                                <?php endif; ?>
+                                <form method="post" action="admin-seller.php?id=<?= (int) $sellerId ?>" class="row g-2">
+                                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                                    <input type="hidden" name="action" value="bank_verification">
+                                    <div class="col-12">
+                                        <label class="form-label" for="bank_verification_status">Bank verification status</label>
+                                        <select class="form-select" id="bank_verification_status" name="bank_verification_status">
+                                            <?php foreach (['unverified', 'pending', 'verified', 'rejected'] as $bankStatus): ?>
+                                                <option value="<?= e($bankStatus) ?>" <?= ($seller['bank_verification_status'] ?? 'unverified') === $bankStatus ? 'selected' : '' ?>><?= e(bank_verification_label($bankStatus)) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label" for="bank_verification_note">Bank review note to seller</label>
+                                        <textarea class="form-control" id="bank_verification_note" name="bank_verification_note" rows="2" maxlength="500"><?= e($seller['bank_verification_note'] ?? '') ?></textarea>
+                                    </div>
+                                    <div class="col-12">
+                                        <button class="btn btn-dark w-100" type="submit">Update bank verification</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+
+                        <div class="card bb-card border-0 mb-4">
                             <div class="card-header bg-transparent"><h2 class="h5 mb-0">Trust &amp; account</h2></div>
                             <div class="card-body">
                                 <form method="post" action="admin-seller.php?id=<?= (int) $sellerId ?>" class="row g-2 mb-3">
@@ -642,6 +792,11 @@ require VIEW_PATH . '/header.php';
                                     <dt class="col-6 text-secondary fw-normal">Paid out</dt><dd class="col-6 text-end"><?= e(format_price($financials['paid_out'])) ?></dd>
                                     <dt class="col-6 fw-semibold">Pending</dt><dd class="col-6 text-end fw-semibold"><?= e(format_price($financials['pending'])) ?></dd>
                                 </dl>
+                                <?php if (!seller_bank_ready($seller)): ?>
+                                    <div class="alert alert-warning small">
+                                        <i class="bi bi-exclamation-triangle me-1"></i>Verify the seller bank account above before recording a payout.
+                                    </div>
+                                <?php endif; ?>
                                 <form method="post" action="admin-seller.php?id=<?= (int) $sellerId ?>" class="row g-2">
                                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                     <input type="hidden" name="action" value="payout_save">
@@ -702,7 +857,7 @@ require VIEW_PATH . '/header.php';
                                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                     <input type="hidden" name="action" value="agreement_save">
                                     <div class="col-12"><input class="form-control" name="title" maxlength="180" placeholder="Agreement title" required></div>
-                                    <div class="col-6"><input class="form-control" type="number" name="commission_rate" min="0" max="50" step="0.01" value="<?= e(format_percent(default_commission_rate())) ?>" required></div>
+                                    <div class="col-6"><input class="form-control" type="number" name="commission_rate" min="0" max="50" step="0.01" value="<?= e(number_format(default_commission_rate(), 2, '.', '')) ?>" required></div>
                                     <div class="col-6">
                                         <select class="form-select" name="status">
                                             <option value="active" selected>Active</option>

@@ -1,74 +1,166 @@
-/* ==========================================================================
-   Bike Bazaar — Bootstrap 5 add-ons
-   Loaded after bootstrap.min.css. Keep component styling in Bootstrap where
-   possible and use these classes for marketplace-specific touches.
-   ========================================================================== */
+/* Bike Bazaar: design tokens, themes and base rules. Loaded after Bootstrap 5.3.
+   Theme: "Showroom and road": brand red for actions, asphalt neutrals for
+   surfaces, number-plate amber for ratings. */
 
 :root {
-    --bb-red: #b91c1c;
-    --bb-red-dark: #7f1d1d;
-    --bb-ink: #171717;
-    --bb-muted: #6b7280;
+    --bb-red: #b91c1c;          /* accent: text, borders, icons */
+    --bb-red-rgb: 185, 28, 28;
+    --bb-fill: #b91c1c;         /* solid background under white text */
+    --bb-red-dark: #7f1d1d;     /* darker solid background */
+    --bb-ink: #171a1f;
+    --bb-muted: #555d6b;
+    --bb-page: #f5f6f8;
     --bb-surface: #ffffff;
-    --bb-radius: 0.9rem;
+    --bb-placeholder: #e9ebef;
+    --bb-line: rgba(23, 26, 31, 0.12);
+    --bb-control-border: #7b8494;
+    --bb-star: #b45309;
+    --bb-radius: 0.75rem;
     --bb-radius-lg: 1.25rem;
-    --bb-shadow: 0 0.35rem 1.4rem rgba(23, 23, 23, 0.07);
-    --bb-shadow-hover: 0 0.9rem 2.4rem rgba(23, 23, 23, 0.13);
+    --bb-shadow: 0 0.25rem 1rem rgba(23, 26, 31, 0.07);
+    --bb-shadow-hover: 0 0.75rem 2rem rgba(23, 26, 31, 0.14);
 }
 
-body {
-    text-rendering: optimizeLegibility;
-    -webkit-font-smoothing: antialiased;
+/* Pass the tokens to Bootstrap so its components follow every theme. */
+:root,
+[data-bs-theme="dark"] {
+    --bs-body-bg: var(--bb-page);
+    --bs-body-color: var(--bb-ink);
+    --bs-secondary-color: var(--bb-muted);
+    --bs-border-color: var(--bb-line);
+    --bs-primary: var(--bb-fill);
+    --bs-primary-rgb: var(--bb-red-rgb);
+    --bs-danger: var(--bb-fill);
+    --bs-link-color: var(--bb-red);
+    --bs-link-color-rgb: var(--bb-red-rgb);
+    --bs-link-hover-color: var(--bb-red);
+    --bs-link-hover-color-rgb: var(--bb-red-rgb);
+    --bs-focus-ring-color: rgba(var(--bb-red-rgb), 0.3);
 }
 
-:focus-visible {
-    outline: 3px solid rgba(185, 28, 28, 0.35);
-    outline-offset: 2px;
+html.bb-theme-light { color-scheme: light; }
+
+html.bb-theme-modern {
+    color-scheme: light;
+    --bb-red: #1d4ed8;
+    --bb-red-rgb: 29, 78, 216;
+    --bb-fill: #1d4ed8;
+    --bb-red-dark: #1e3a8a;
+    --bb-page: #eef3fc;
+    --bb-radius: 1.1rem;
+    --bb-radius-lg: 1.5rem;
 }
 
-/* --------------------------------------------------------------------------
-   Layout helpers
-   -------------------------------------------------------------------------- */
+html.bb-theme-dark,
+html.bb-theme-dark-modern {
+    color-scheme: dark;
+    --bb-red: #fca5a5;
+    --bb-red-rgb: 252, 165, 165;
+    --bb-fill: #b4232f;
+    --bb-red-dark: #8f1d28;
+    --bb-ink: #f2f4f7;
+    --bb-muted: #b9c1cd;
+    --bb-page: #111317;
+    --bb-surface: #1b1f26;
+    --bb-placeholder: #262b34;
+    --bb-line: #363d49;
+    --bb-control-border: #737d8e;
+    --bb-star: #fbbf24;
+}
+
+html.bb-theme-dark-modern {
+    --bb-red: #93c5fd;
+    --bb-red-rgb: 147, 197, 253;
+    --bb-fill: #1d4ed8;
+    --bb-red-dark: #1e40af;
+    --bb-page: #0b1220;
+    --bb-surface: #172235;
+    --bb-placeholder: #22304a;
+    --bb-line: #34445f;
+    --bb-radius: 1.1rem;
+    --bb-radius-lg: 1.5rem;
+}
+
+.card, .modal-content, .dropdown-menu, .list-group-item {
+    --bs-card-bg: var(--bb-surface);
+    --bs-modal-bg: var(--bb-surface);
+    --bs-dropdown-bg: var(--bb-surface);
+    --bs-list-group-bg: var(--bb-surface);
+}
+
+.table { --bs-table-bg: var(--bb-surface); --bs-table-color: var(--bb-ink); }
+
+.form-control, .form-select { background-color: var(--bb-surface); border-color: var(--bb-control-border); }
+
+.btn-danger,
+.btn-primary {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: var(--bb-fill);
+    --bs-btn-border-color: var(--bb-fill);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--bb-red-dark);
+    --bs-btn-hover-border-color: var(--bb-red-dark);
+    --bs-btn-active-bg: var(--bb-red-dark);
+    --bs-btn-active-border-color: var(--bb-red-dark);
+    --bs-btn-disabled-bg: var(--bb-fill);
+    --bs-btn-disabled-border-color: var(--bb-fill);
+    --bs-btn-focus-shadow-rgb: var(--bb-red-rgb);
+}
+
+.text-danger { color: var(--bb-red) !important; }
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+    border-color: var(--bb-red);
+    box-shadow: 0 0 0 0.25rem rgba(var(--bb-red-rgb), 0.25);
+}
+
+.form-check-input:checked { background-color: var(--bb-fill); border-color: var(--bb-fill); }
+
+.dropdown-menu .dropdown-item:is(:active, .active) { color: #fff; background-color: var(--bb-fill); }
+
+html {
+    scroll-behavior: smooth;
+    scroll-padding-block: 88px 5rem; /* keeps focused items clear of header and floating buttons */
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+}
+
+body { text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
+
+h1, h2, h3 { text-wrap: balance; }
+
+:focus-visible { outline: 3px solid var(--bb-red); outline-offset: 2px; }
+
+/* Comfortable touch targets */
+@media (pointer: coarse) {
+    .btn, .form-control, .form-select, .dropdown-item, .nav-link { min-height: 2.75rem; }
+}
 
 .bb-shell {
     flex: 1 0 auto;
     background:
-        radial-gradient(circle at 100% 0, rgba(185, 28, 28, 0.05), transparent 42%),
-        radial-gradient(circle at 0 100%, rgba(23, 23, 23, 0.045), transparent 40%);
+        radial-gradient(circle at 100% 0, rgba(var(--bb-red-rgb), 0.06), transparent 42%),
+        var(--bb-page);
 }
 
 .bb-skip-link {
     position: absolute;
     left: 1rem;
-    top: -4rem;
+    top: -6rem;
     z-index: 1100;
-    padding: 0.6rem 1rem;
+    padding: 0.75rem 1rem;
     border-radius: 0.5rem;
-    background: var(--bb-ink);
-    color: #fff;
-    text-decoration: none;
-    transition: top 0.15s ease-in-out;
-}
-
-.bb-skip-link:focus {
-    top: 1rem;
+    background: var(--bb-red-dark);
     color: #fff;
 }
 
-/* --------------------------------------------------------------------------
-   Navigation & branding
-   -------------------------------------------------------------------------- */
+.bb-skip-link:focus { top: 1rem; color: #fff; }
 
-.bb-navbar {
-    min-height: 72px;
-    box-shadow: 0 1px 0 rgba(23, 23, 23, 0.06);
-    backdrop-filter: saturate(180%) blur(8px);
-}
-
-.bb-navbar .navbar-brand {
-    letter-spacing: -0.02em;
-}
-
+/* Branding */
 .bb-logo-wrap {
     display: inline-flex;
     align-items: center;
@@ -79,80 +171,39 @@ body {
     line-height: 1;
 }
 
-.bb-logo-wrap-footer {
-    padding: 0.4rem 0.7rem;
-    border-radius: 0.7rem;
-}
+.bb-logo-wrap-footer { padding: 0.4rem 0.75rem; border-radius: 0.7rem; }
+.bb-logo { display: block; width: auto; height: 38px; max-width: 120px; object-fit: contain; }
+.bb-logo-wrap-footer .bb-logo { height: 44px; max-width: 140px; }
 
-.bb-logo {
-    display: block;
-    width: auto;
-    height: 38px;
-    max-width: 120px;
-    object-fit: contain;
-}
+.bb-role-badge { font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 0.38rem 0.55rem; }
 
-.bb-logo-wrap-footer .bb-logo {
-    height: 46px;
-    max-width: 140px;
-}
-
-.bb-role-badge {
-    font-size: 0.66rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 0.38rem 0.55rem;
-}
-
-.bb-navbar .nav-link {
-    font-weight: 500;
-    border-radius: 0.5rem;
-    padding-inline: 0.75rem;
-}
-
-.bb-navbar .nav-link:hover,
-.bb-navbar .nav-link:focus-visible {
-    background: rgba(23, 23, 23, 0.05);
-}
-
-.bb-navbar .nav-link.active {
-    color: var(--bb-red);
-    background: rgba(185, 28, 28, 0.08);
-}
-
-/* --------------------------------------------------------------------------
-   Authentication pages
-   -------------------------------------------------------------------------- */
-
+/* Authentication pages */
 .bb-auth-shell {
     background:
-        radial-gradient(circle at 8% 10%, rgba(185, 28, 28, 0.08), transparent 32%),
-        radial-gradient(circle at 92% 90%, rgba(23, 23, 23, 0.06), transparent 38%);
+        radial-gradient(circle at 8% 10%, rgba(var(--bb-red-rgb), 0.1), transparent 32%),
+        var(--bb-page);
 }
 
-.bb-auth-card {
-    border-radius: 1.25rem;
-    box-shadow: 0 1.2rem 3rem rgba(23, 23, 23, 0.1);
-}
-
-.bb-auth-logo .bb-logo {
-    height: 52px;
-    max-width: 165px;
-}
+.bb-auth-card { border-radius: var(--bb-radius-lg); box-shadow: var(--bb-shadow-hover); }
+.bb-auth-logo .bb-logo { height: 52px; max-width: 165px; }
 
 .bb-auth-benefit {
     display: flex;
     gap: 1rem;
     align-items: flex-start;
     padding: 1rem 0;
-    border-bottom: 1px solid rgba(23, 23, 23, 0.08);
+    border-bottom: 1px solid var(--bb-line);
 }
 
-.bb-auth-benefit:last-child {
-    border-bottom: 0;
+.bb-auth-benefit:last-child { border-bottom: 0; }
+.bb-password-toggle { border-left: 0; background: var(--bb-surface); }
+
+.bb-otp-input {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 1.55rem;
+    font-weight: 700;
+    letter-spacing: 0.4em;
+    padding-left: 0.4em;
 }
 
-.bb-password-toggle {
-    border-left: 0;
-    background: #fff;
-}
+.bb-otp-input::placeholder { color: var(--bb-muted); letter-spacing: 0.4em; }

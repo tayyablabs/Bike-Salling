@@ -47,5 +47,15 @@ function db(): PDO
         exit('Database connection failed. Please try again later.');
     }
 
+    // Keep MySQL NOW()/CURRENT_TIMESTAMP aligned with the application timezone
+    // so OTP expiry, cooldowns, and rate-limit windows compare consistent times.
+    try {
+        $timezone = new DateTimeZone((string) config('app.timezone', 'Asia/Karachi'));
+        $offset = (new DateTimeImmutable('now', $timezone))->format('P');
+        $pdo->exec('SET time_zone = ' . $pdo->quote($offset));
+    } catch (Throwable $exception) {
+        error_log('Database timezone setup failed: ' . $exception->getMessage());
+    }
+
     return $pdo;
 }

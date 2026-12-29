@@ -17,8 +17,14 @@
             dirty = true;
         });
 
-        form.addEventListener("submit", function () {
+        form.addEventListener("submit", function (event) {
             submitting = true;
+            // A cancelled submit (validation or "Cancel") must keep the warning.
+            window.setTimeout(function () {
+                if (event.defaultPrevented) {
+                    submitting = false;
+                }
+            }, 0);
         });
 
         window.addEventListener("beforeunload", function (event) {

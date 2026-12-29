@@ -55,8 +55,8 @@ final class UserRepository
             }
         } else {
             $statement = $this->pdo->prepare(
-                "INSERT INTO bb_users (full_name, email, password_hash, google_sub, role)
-                 VALUES (:full_name, :email, :password_hash, :google_sub, 'both')"
+                "INSERT INTO bb_users (full_name, email, email_verified_at, password_hash, google_sub, role)
+                 VALUES (:full_name, :email, NOW(), :password_hash, :google_sub, 'both')"
             );
 
             try {
@@ -99,6 +99,12 @@ final class UserRepository
         if ($user['status'] !== 'active') {
             throw new RuntimeException('This account is inactive. Contact Bike Bazaar support.');
         }
+
+        // Google has already verified this email address.
+        $verify = $this->pdo->prepare(
+            'UPDATE bb_users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = :id'
+        );
+        $verify->execute(['id' => (int) $user['id']]);
 
         return $user;
     }

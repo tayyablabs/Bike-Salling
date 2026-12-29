@@ -24,7 +24,10 @@ try {
         'SELECT id, role, status FROM bb_users WHERE email = :email LIMIT 1'
     );
     $update = $pdo->prepare(
-        'UPDATE bb_users SET password_hash = :password_hash WHERE id = :id'
+        'UPDATE bb_users
+         SET password_hash = :password_hash,
+             email_verified_at = COALESCE(email_verified_at, NOW())
+         WHERE id = :id'
     );
 
     foreach ($accounts as $email => $expectedRole) {

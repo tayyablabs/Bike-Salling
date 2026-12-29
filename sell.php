@@ -35,6 +35,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $form[$field] = trim((string) ($_POST[$field] ?? $form[$field]));
     }
 
+    foreach (['title', 'brand', 'model', 'city', 'area'] as $singleLineField) {
+        $form[$singleLineField] = normalize_single_line($form[$singleLineField]);
+    }
+
     $title = $form['title'];
     $brand = $form['brand'];
     $model = $form['model'];
@@ -72,12 +76,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($error === '') {
         $currentYear = (int) date('Y');
 
-        if ($title === '' || mb_strlen($title) > 180) {
-            $error = 'Enter a listing title up to 180 characters.';
-        } elseif ($brand === '' || mb_strlen($brand) > 80) {
-            $error = 'Enter a brand up to 80 characters.';
-        } elseif ($model === '' || mb_strlen($model) > 100) {
-            $error = 'Enter a model up to 100 characters.';
+        if (!valid_short_text($title, 2, 180)) {
+            $error = 'Enter a listing title using letters, numbers, and standard punctuation (2–180 characters).';
+        } elseif (!valid_short_text($brand, 2, 80)) {
+            $error = 'Enter a valid brand name up to 80 characters.';
+        } elseif (!valid_short_text($model, 1, 100)) {
+            $error = 'Enter a valid model name up to 100 characters.';
         } elseif (!$year || $year < 1950 || $year > $currentYear + 1) {
             $error = 'Enter a model year between 1950 and ' . ($currentYear + 1) . '.';
         } elseif ($engineCc !== null && $engineCc > 65535) {
@@ -86,22 +90,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Mileage is too large.';
         } elseif (!in_array($condition, ['new', 'used'], true)) {
             $error = 'Choose a valid bike condition.';
-        } elseif (mb_strlen($description) > 5000) {
-            $error = 'Description must be 5000 characters or fewer.';
-        } elseif ($city === '' || mb_strlen($city) > 100) {
-            $error = 'Enter a city up to 100 characters.';
-        } elseif ($area === '' || mb_strlen($area) > 120) {
-            $error = 'Enter an area up to 120 characters.';
+        } elseif (!valid_multiline_text($description, 5000)) {
+            $error = 'Description must be 5000 characters or fewer without control characters.';
+        } elseif (!valid_place_name($city, 2, 100)) {
+            $error = 'Enter a valid city name up to 100 characters.';
+        } elseif (!valid_short_text($area, 2, 120)) {
+            $error = 'Enter a valid area up to 120 characters.';
         } elseif (!in_array($listingType, ['fixed', 'auction'], true)) {
             $error = 'Choose a valid listing type.';
         } elseif ($listingType === 'fixed') {
-            if ($price === false || $price === null || $price <= 0 || $price > 9999999999.99) {
+            if ($price === false || $price === null || !is_finite((float) $price) || $price <= 0 || $price > 9999999999.99) {
                 $error = 'Enter a valid positive price.';
             }
         } else {
-            if ($startingBid === false || $startingBid === null || $startingBid <= 0 || $startingBid > 9999999999.99) {
+            if ($startingBid === false || $startingBid === null || !is_finite((float) $startingBid) || $startingBid <= 0 || $startingBid > 9999999999.99) {
                 $error = 'Enter a valid starting bid.';
-            } elseif ($increment === false || $increment === null || $increment < 100 || $increment > 10000000) {
+            } elseif ($increment === false || $increment === null || !is_finite((float) $increment) || $increment < 100 || $increment > 10000000) {
                 $error = 'The bid increment must be between PKR 100 and PKR 10,000,000.';
             } elseif ($form['auction_end'] === '') {
                 $error = 'Choose when the auction should end.';
@@ -135,11 +139,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    $storedImage = null;
+    $storedImages = [];
 
     if ($error === '') {
         try {
-            $storedImage = store_uploaded_image($_FILES['bike_image'] ?? []);
+            $storedImages = store_uploaded_images($_FILES['bike_images'] ?? [], 8);
         } catch (RuntimeException $exception) {
             $error = $exception->getMessage();
         }
@@ -148,6 +152,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($error === '') {
         try {
             $salePrice = $listingType === 'auction' ? (float) $startingBid : (float) $price;
+            $pdo->beginTransaction();
 
             $statement = $pdo->prepare(
                 "INSERT INTO bb_bikes
@@ -175,7 +180,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'price'           => $salePrice,
                 'city'            => $city,
                 'area'            => $area,
-                'image_path'      => $storedImage,
+                'image_path'      => $storedImages[0] ?? null,
                 'listing_type'    => $listingType,
                 'starting_bid'    => $listingType === 'auction' ? $startingBid : null,
                 'bid_increment'   => $listingType === 'auction' ? $increment : 1000,
@@ -183,6 +188,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
 
             $newId = (int) $pdo->lastInsertId();
+            if (count($storedImages) > 1) {
+                $imageInsert = $pdo->prepare(
+                    'INSERT INTO bb_bike_images (bike_id, image_path, sort_order)
+                     VALUES (:bike_id, :image_path, :sort_order)'
+                );
+                foreach (array_slice($storedImages, 1) as $index => $imagePath) {
+                    $imageInsert->execute([
+                        'bike_id'    => $newId,
+                        'image_path' => $imagePath,
+                        'sort_order' => $index + 1,
+                    ]);
+                }
+            }
+
+            $pdo->commit();
 
             flash(
                 $listingType === 'auction'
@@ -191,8 +211,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             redirect('bike.php?id=' . $newId);
         } catch (Throwable $exception) {
-            if ($storedImage !== null) {
-                @unlink(PUBLIC_PATH . '/' . $storedImage);
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            foreach ($storedImages as $imagePath) {
+                @unlink(PUBLIC_PATH . '/' . $imagePath);
             }
 
             error_log('Listing creation failed: ' . $exception->getMessage());
@@ -215,7 +238,7 @@ require VIEW_PATH . '/header.php';
             <div class="mb-4">
                 <span class="bb-eyebrow text-danger">SELL ON THE MARKETPLACE</span>
                 <h1 class="fw-bold mb-1">List your bike</h1>
-                <p class="text-secondary mb-0">Publish a fixed-price listing or let buyers compete in a timed auction.</p>
+                <p class="text-secondary mb-0">Each listing represents one motorcycle. Publish separate listings for separate bikes; add up to 8 photos for each listing.</p>
             </div>
 
             <?php if ($error !== ''): ?>
@@ -384,9 +407,9 @@ require VIEW_PATH . '/header.php';
                     </div>
 
                     <div class="mb-4">
-                        <label class="form-label" for="listing-image">Bike photo</label>
-                        <input class="form-control" type="file" id="listing-image" name="bike_image" accept="image/jpeg,image/png,image/webp" data-image-preview="#listing-image-preview" data-max-size="5242880">
-                        <div class="form-text">JPG, PNG, or WebP. Maximum 5 MB.</div>
+                        <label class="form-label" for="listing-image">Bike photos</label>
+                        <input class="form-control" type="file" id="listing-image" name="bike_images[]" accept="image/jpeg,image/png,image/webp" multiple data-image-preview="#listing-image-preview" data-max-files="8" data-max-size="5242880">
+                        <div class="form-text">Choose up to 8 JPG, PNG, or WebP photos, maximum 5 MB each. The first photo is the cover image.</div>
                         <div class="bb-image-preview d-none" id="listing-image-preview"></div>
                     </div>
 

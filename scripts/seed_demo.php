@@ -41,8 +41,8 @@ try {
     if ($seller === false) {
         $generatedPassword = rtrim(strtr(base64_encode(random_bytes(24)), '+/', 'AZ'), '=');
         $createSeller = $pdo->prepare(
-            "INSERT INTO bb_users (full_name, email, password_hash, role, status, verification_status)
-             VALUES ('Demo Bike Seller', :email, :password_hash, 'seller', 'active', 'verified')"
+            "INSERT INTO bb_users (full_name, email, password_hash, role, status, verification_status, email_verified_at)
+             VALUES ('Demo Bike Seller', :email, :password_hash, 'seller', 'active', 'verified', NOW())"
         );
         $createSeller->execute([
             'email' => $email,

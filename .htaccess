@@ -1,0 +1,38 @@
+# ============================================================
+# Bike Bazaar — project-root protection (defense in depth)
+# ============================================================
+# Production must point the web server document root to /public.
+# This file protects secrets and application internals in case the
+# web server is accidentally pointed at the project root (local XAMPP,
+# misconfigured shared hosting, etc.).
+# ============================================================
+
+Options -Indexes
+
+# Block hidden files and folders (.env, .git, .idea, .htaccess, .gitignore...)
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Block secrets, database exports, docs, config and logs that may sit in root.
+<FilesMatch "(?i)\.(env|sql|log|md|lock|ini|sh|bak|old|dist|yml|yaml|toml|xml|json)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Never serve application internals or sensitive folders.
+    RewriteRule ^(?:app|config|database|scripts|src|storage|vendor|node_modules)(?:/|$) - [F,L,NC]
+
+    # Never execute or serve PHP from writable upload folders.
+    RewriteRule ^public/bikes/uploads/.*\.(?:php[0-9]?|phtml|phar|pht)$ - [F,L,NC]
+
+    # Block git metadata explicitly.
+    RewriteRule (?:^|/)\.git(?:/|$) - [F,L,NC]
+</IfModule>
+
+# Block direct access to this file and other dotfiles even if FilesMatch is bypassed.
+<Files ".htaccess">
+    Require all denied
+</Files>

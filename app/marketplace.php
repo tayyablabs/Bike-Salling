@@ -88,6 +88,11 @@ function notify_user(
         $type = 'info';
     }
 
+    if ($link !== null) {
+        $link = safe_local_path($link, '');
+        $link = $link !== '' ? $link : null;
+    }
+
     $statement = db()->prepare(
         'INSERT INTO bb_notifications (user_id, title, message, type, link, created_by)
          VALUES (:user_id, :title, :message, :type, :link, :created_by)'
@@ -135,6 +140,14 @@ function notify_audience(string $audience, string $title, string $message, strin
     }
 
     return count($users);
+}
+
+function cart_item_count(int $userId): int
+{
+    $statement = db()->prepare('SELECT COUNT(*) FROM bb_cart_items WHERE user_id = :user_id');
+    $statement->execute(['user_id' => $userId]);
+
+    return (int) $statement->fetchColumn();
 }
 
 function unread_notification_count(int $userId): int
@@ -190,6 +203,103 @@ function seller_rating(int $sellerId): array
         'average' => round((float) $row['average'], 2),
         'count'   => (int) $row['review_count'],
     ];
+}
+
+/**
+ * Build the ordered gallery image list for a bike.
+ *
+ * Real uploaded images are used first. When a listing has only its cover photo,
+ * sample placeholder photos are appended until real gallery photos are added.
+ *
+ * @return list<array{path: string, sample: bool}>
+ */
+function bike_gallery_images_for(int $bikeId, ?string $primaryPath, bool $includeSampleFallback = true): array
+{
+    $images = [];
+    $seen = [];
+    $primaryPath = trim((string) $primaryPath);
+
+    if ($primaryPath !== '' && bike_gallery_path_exists($primaryPath)) {
+        $images[] = [
+            'path'   => $primaryPath,
+            'sample' => str_starts_with($primaryPath, 'bikes/50_pakistani_bikes/'),
+        ];
+        $seen[$primaryPath] = true;
+    }
+
+    try {
+        $statement = db()->prepare(
+            'SELECT image_path, is_placeholder
+             FROM bb_bike_images
+             WHERE bike_id = :bike_id
+             ORDER BY sort_order, id'
+        );
+        $statement->execute(['bike_id' => $bikeId]);
+
+        foreach ($statement->fetchAll() as $row) {
+            $path = trim((string) $row['image_path']);
+            if ($path === '' || isset($seen[$path]) || !bike_gallery_path_exists($path)) {
+                continue;
+            }
+
+            $images[] = [
+                'path'   => $path,
+                'sample' => (bool) $row['is_placeholder']
+                    || str_starts_with($path, 'bikes/50_pakistani_bikes/'),
+            ];
+            $seen[$path] = true;
+        }
+    } catch (Throwable $exception) {
+        error_log('Bike gallery lookup failed: ' . $exception->getMessage());
+    }
+
+    if ($includeSampleFallback && count($images) < 2) {
+        $samplePaths = glob(PUBLIC_PATH . '/bikes/50_pakistani_bikes/*.{jpg,jpeg,png,webp}', GLOB_BRACE) ?: [];
+        shuffle($samplePaths);
+
+        foreach ($samplePaths as $sampleFile) {
+            $relative = 'bikes/50_pakistani_bikes/' . basename($sampleFile);
+            if (isset($seen[$relative])) {
+                continue;
+            }
+
+            $images[] = ['path' => $relative, 'sample' => true];
+            $seen[$relative] = true;
+
+            if (count($images) >= 4) {
+                break;
+            }
+        }
+    }
+
+    return $images;
+}
+
+/**
+ * Confirm a stored bike image path resolves to a real local image file.
+ */
+function bike_gallery_path_exists(string $path): bool
+{
+    $path = trim($path);
+    if (
+        $path === ''
+        || str_contains($path, '..')
+        || str_starts_with($path, '/')
+        || preg_match('#^[a-z][a-z0-9+.-]*:#i', $path)
+    ) {
+        return false;
+    }
+
+    if (!preg_match('#^(?:assets/images|bikes)/[A-Za-z0-9._/-]+$#', $path)
+        && !preg_match('#^uploads/[A-Za-z0-9._/-]+$#', $path)) {
+        return false;
+    }
+
+    $filePath = str_starts_with($path, 'uploads/')
+        ? PUBLIC_PATH . '/bikes/' . $path
+        : PUBLIC_PATH . '/' . $path;
+
+    return is_file($filePath);
 }
 
 /**

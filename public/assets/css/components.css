@@ -9,7 +9,7 @@
 }
 
 .bb-card > .card-header {
-    border-bottom-color: rgba(23, 23, 23, 0.07);
+    border-bottom-color: var(--bb-line);
     font-weight: 600;
 }
 
@@ -21,13 +21,26 @@
     transition: transform 0.35s ease;
 }
 
-.bb-bike-card:hover img {
-    transform: scale(1.04);
+.bb-bike-card {
+    border: 1px solid var(--bb-line);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.bb-bike-card:hover,
+.bb-bike-card:focus-within {
+    transform: translateY(-3px);
+}
+
+@media (hover: hover) {
+    .bb-bike-card:hover img {
+        transform: scale(1.04);
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .bb-bike-card img,
-    .bb-card {
+    .bb-card,
+    .bb-bike-card {
         transition: none;
     }
 }
@@ -38,7 +51,7 @@
     flex: 0 0 auto;
     border-radius: 0.55rem;
     object-fit: cover;
-    background: #e9ecef;
+    background: var(--bb-placeholder);
 }
 
 .bb-cart-image {
@@ -50,8 +63,255 @@
 
 .bb-detail-image {
     aspect-ratio: 4 / 3;
-    border-radius: var(--bb-radius);
-    background: #e9ecef;
+    background: var(--bb-placeholder);
+    object-fit: contain;
+}
+
+.bb-bike-gallery .carousel-indicators {
+    margin-bottom: 0.75rem;
+}
+
+.bb-bike-gallery .carousel-indicators [data-bs-target] {
+    width: 0.7rem;
+    height: 0.7rem;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    opacity: 0.75;
+}
+
+.bb-bike-gallery .carousel-indicators .active {
+    opacity: 1;
+    background-color: var(--bb-fill);
+}
+
+.bb-bike-gallery .carousel-control-prev,
+.bb-bike-gallery .carousel-control-next {
+    width: 12%;
+    opacity: 0.9;
+}
+
+.bb-bike-gallery :is(.carousel-control-prev, .carousel-control-next):focus-visible,
+.bb-bike-gallery .carousel-indicators button:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 2px;
+}
+
+.bb-bike-gallery .carousel-caption {
+    right: 1rem;
+    bottom: 1.5rem;
+    left: auto;
+    padding: 0;
+}
+
+/* Bike gallery trigger + modal lightbox */
+.bb-gallery-open-btn {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    color: inherit;
+    background: transparent;
+    cursor: zoom-in;
+    overflow: hidden;
+}
+
+.bb-gallery-open-btn:focus-visible {
+    outline: 3px solid var(--bb-red);
+    outline-offset: -3px;
+}
+
+.bb-bike-gallery .carousel-item {
+    position: relative;
+}
+
+.bb-bike-gallery .bb-gallery-open-btn .bb-detail-image {
+    display: block;
+    width: 100%;
+}
+
+.bb-bike-card-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    min-height: 0;
+}
+
+.bb-bike-card-media .bb-gallery-open-btn img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.bb-gallery-count-badge,
+.bb-gallery-sample-badge {
+    position: absolute;
+    z-index: 2;
+    pointer-events: none;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    box-shadow: 0 0.15rem 0.5rem rgba(0, 0, 0, 0.3);
+}
+
+.bb-bike-card-media .bb-gallery-count-badge {
+    right: 0.65rem;
+    bottom: 0.65rem;
+}
+
+.bb-bike-card-media .bb-gallery-sample-badge {
+    left: 0.65rem;
+    top: 0.65rem;
+}
+
+.bb-bike-gallery .carousel-item .bb-gallery-count-badge {
+    right: 0.75rem;
+    top: 0.75rem;
+    bottom: auto;
+}
+
+.bb-gallery-modal .modal-content {
+    color: #f9fafb;
+    background-color: #0b0b0c;
+    border-radius: var(--bb-radius-lg);
+    overflow: hidden;
+}
+
+.bb-gallery-modal .modal-header,
+.bb-gallery-modal .modal-footer {
+    color: #f9fafb;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.bb-gallery-modal [hidden] {
+    display: none !important;
+}
+
+.bb-gallery-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 16rem;
+    max-height: 72vh;
+    padding: 0.5rem;
+    background: #000;
+}
+
+.bb-gallery-stage-image {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    max-height: calc(72vh - 1rem);
+    height: auto;
+    object-fit: contain;
+    border-radius: 0.35rem;
+}
+
+.bb-gallery-nav {
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: #111827;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 0.25rem 0.9rem rgba(0, 0, 0, 0.35);
+    transform: translateY(-50%);
+}
+
+.bb-gallery-nav:hover {
+    color: #000;
+    background: #fff;
+}
+
+.bb-gallery-nav:focus-visible {
+    outline: 3px solid var(--bb-red);
+    outline-offset: 2px;
+}
+
+.bb-gallery-prev {
+    left: 0.75rem;
+}
+
+.bb-gallery-next {
+    right: 0.75rem;
+}
+
+.bb-gallery-sample-note {
+    position: absolute;
+    left: 0.75rem;
+    top: 0.75rem;
+    z-index: 2;
+    font-weight: 500;
+}
+
+.bb-gallery-thumbs {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.65rem 0.75rem;
+    overflow-x: auto;
+    background: #111827;
+}
+
+.bb-gallery-thumb {
+    flex: 0 0 auto;
+    width: 5.25rem;
+    height: 3.5rem;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 0.35rem;
+    background: #000;
+    overflow: hidden;
+    opacity: 0.65;
+    cursor: pointer;
+}
+
+.bb-gallery-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.bb-gallery-thumb:hover {
+    opacity: 0.9;
+}
+
+.bb-gallery-thumb.active {
+    border-color: var(--bb-red);
+    opacity: 1;
+}
+
+.bb-gallery-thumb:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 2px;
+}
+
+@media (max-width: 575.98px) {
+    .bb-gallery-stage {
+        max-height: 56vh;
+    }
+
+    .bb-gallery-stage-image {
+        max-height: calc(56vh - 1rem);
+    }
+
+    .bb-gallery-nav {
+        width: 2.35rem;
+        height: 2.35rem;
+    }
+
+    .bb-gallery-thumb {
+        width: 4.1rem;
+        height: 2.8rem;
+    }
 }
 
 .bb-listing-image {
@@ -95,8 +355,8 @@
     font-weight: 700;
     letter-spacing: 0.02em;
     color: #fff;
-    background: var(--bb-red);
-    box-shadow: 0 0.4rem 1rem rgba(185, 28, 28, 0.28);
+    background: var(--bb-fill);
+    box-shadow: 0 0.4rem 1rem rgba(var(--bb-red-rgb), 0.28);
 }
 
 /* --------------------------------------------------------------------------
@@ -151,4 +411,10 @@
 .bb-hero-stat span {
     font-size: 0.78rem;
     color: rgba(255, 255, 255, 0.65);
+}
+
+/* Gallery image (moved from responsive.css) */
+.bb-gallery-image {
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
 }

@@ -83,8 +83,9 @@ require VIEW_PATH . '/header.php';
                                     <?php if (!$notification['is_read']): ?>
                                         <?= status_badge('pending', 'Unread') ?>
                                     <?php endif; ?>
-                                    <?php if (!empty($notification['link'])): ?>
-                                        <a class="btn btn-sm btn-outline-dark" href="<?= e($notification['link']) ?>">Open</a>
+                                    <?php $notificationLink = safe_local_path((string) ($notification['link'] ?? ''), ''); ?>
+                                    <?php if ($notificationLink !== ''): ?>
+                                        <a class="btn btn-sm btn-outline-dark" href="<?= e($notificationLink) ?>">Open</a>
                                     <?php endif; ?>
                                     <?php if (!$notification['is_read']): ?>
                                         <form method="post" action="notifications.php" class="d-inline">

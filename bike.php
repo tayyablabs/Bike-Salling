@@ -40,6 +40,15 @@ if (!$bike) {
     exit;
 }
 
+$galleryImages = bike_gallery_images_for((int) $bike['id'], (string) ($bike['image_path'] ?? ''));
+$galleryPayload = array_map(
+    static fn (array $image): array => [
+        'url'    => image_url($image['path']),
+        'sample' => (bool) $image['sample'],
+    ],
+    $galleryImages
+);
+
 $auction = is_auction($bike);
 $live = $auction && auction_is_live($bike);
 $userId = current_user_id();
@@ -64,8 +73,7 @@ if ($auction) {
 $pageTitle = $bike['title'];
 $pageDescription = $bike['brand'] . ' ' . $bike['model'] . ' for sale in ' . $bike['city'] . '.';
 $loginNext = 'login.php?next=' . rawurlencode('bike.php?id=' . (int) $bike['id']);
-$reportUrl = 'report.php?bike_("#list").html(
-        data.map(p => `id=' . (int) $bike['id'] . '&return_to=' . rawurlencode('bike.php?id=' . (int) $bike['id']);
+$reportUrl = 'report.php?bike_id=' . (int) $bike['id'] . '&return_to=' . rawurlencode('bike.php?id=' . (int) $bike['id']);
 
 require VIEW_PATH . '/header.php';
 ?>
@@ -80,8 +88,70 @@ require VIEW_PATH . '/header.php';
 
     <div class="row g-4">
         <div class="col-lg-7 col-xl-8">
-            <div class="card bb-card border-0 overflow-hidden mb-4">
-                <img class="w-100 bb-detail-image object-fit-cover" src="<?= e(image_url($bike['image_path'])) ?>" alt="<?= e($bike['title']) ?>">
+            <div
+                class="carousel slide bb-bike-gallery card bb-card border-0 overflow-hidden mb-4"
+                id="bike-gallery"
+                role="region"
+                aria-label="Photos of <?= e($bike['title']) ?>"
+                aria-roledescription="carousel"
+            >
+                <div class="carousel-inner">
+                    <?php foreach ($galleryImages as $index => $image): ?>
+                        <div
+                            class="carousel-item<?= $index === 0 ? ' active' : '' ?>"
+                            role="group"
+                            aria-roledescription="slide"
+                            aria-label="Photo <?= $index + 1 ?> of <?= count($galleryImages) ?>"
+                        >
+                            <button
+                                type="button"
+                                class="bb-gallery-open-btn"
+                                data-bike-gallery-open
+                                data-gallery-source="#bike-gallery-data"
+                                data-gallery-title="<?= e($bike['title']) ?>"
+                                data-gallery-start="<?= $index ?>"
+                                data-gallery-hide-detail-link="1"
+                                aria-label="Open photo <?= $index + 1 ?> of <?= count($galleryImages) ?> in full-screen gallery"
+                            >
+                                <img
+                                    class="d-block w-100 bb-detail-image"
+                                    src="<?= e(image_url($image['path'])) ?>"
+                                    alt="<?= $image['sample'] ? 'Example motorcycle photo ' . ($index + 1) : e($bike['title']) . ($index > 0 ? ', photo ' . ($index + 1) : '') ?>"
+                                    <?= $index > 0 ? 'loading="lazy"' : 'fetchpriority="high"' ?>
+                                >
+                            </button>
+                            <?php if ($image['sample']): ?>
+                                <div class="carousel-caption">
+                                    <span class="badge text-bg-dark">Sample photo</span>
+                                </div>
+                            <?php endif; ?>
+                            <span class="badge text-bg-dark bb-gallery-count-badge" aria-hidden="true"><i class="bi bi-images me-1"></i><?= $index + 1 ?> / <?= count($galleryImages) ?></span>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+
+                <script type="application/json" id="bike-gallery-data"><?= json_encode($galleryPayload, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+
+                <?php if (count($galleryImages) > 1): ?>
+                    <div class="carousel-indicators">
+                        <?php foreach ($galleryImages as $index => $_image): ?>
+                            <button
+                                type="button"
+                                data-bs-target="#bike-gallery"
+                                data-bs-slide-to="<?= $index ?>"
+                                <?= $index === 0 ? 'class="active" aria-current="true"' : '' ?>
+                                aria-label="Show photo <?= $index + 1 ?> of <?= count($galleryImages) ?>"
+                            ></button>
+                        <?php endforeach; ?>
+                    </div>
+                    <button class="carousel-control-prev" type="button" data-bs-target="#bike-gallery" data-bs-slide="prev" aria-label="Previous photo">
+                        <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+                    </button>
+                    <button class="carousel-control-next" type="button" data-bs-target="#bike-gallery" data-bs-slide="next" aria-label="Next photo">
+                        <span class="carousel-control-next-icon" aria-hidden="true"></span>
+                    </button>
+                    <p class="visually-hidden" aria-live="polite" data-bike-gallery-status>Showing photo 1 of <?= count($galleryImages) ?></p>
+                <?php endif; ?>
             </div>
 
             <?php if ($auction): ?>

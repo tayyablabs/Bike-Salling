@@ -12,9 +12,192 @@ declare(strict_types=1);
  * digits, amount, status, and gateway reference.
  */
 
-function payment_delivery_fee(): float
+/**
+ * Payment gateway mode. "demo" allows local fake approval, while "safepay"
+ * uses hosted checkout and server-side payment verification.
+ */
+function payment_gateway_mode(): string
 {
-    return max(0.0, round((float) config('marketplace.delivery_fee', 1500), 2));
+    return strtolower(trim((string) config('payments.mode', 'demo')));
+}
+
+function payment_safepay_configured(): bool
+{
+    $apiKey = trim((string) config('payments.safepay_api_key', ''));
+    $secret = trim((string) config('payments.safepay_v1_secret', ''));
+
+    return $apiKey !== ''
+        && $secret !== ''
+        && !str_starts_with($apiKey, 'CHANGE_ME')
+        && !str_starts_with($secret, 'CHANGE_ME');
+}
+
+/**
+ * Create a Safepay hosted-card checkout link. Card data never passes through this site.
+ */
+function payment_safepay_checkout_url(string $reference, float $amount, string $successUrl, string $cancelUrl): string
+{
+    if (!payment_safepay_configured()) {
+        throw new RuntimeException('Card checkout is not configured. Choose bank transfer or contact support.');
+    }
+
+    if (!function_exists('curl_init')) {
+        throw new RuntimeException('Card checkout is unavailable because the PHP cURL extension is missing.');
+    }
+
+    $environment = strtolower(trim((string) config('payments.safepay_environment', 'sandbox')));
+    if (!in_array($environment, ['sandbox', 'production'], true)) {
+        throw new RuntimeException('Card checkout has an invalid Safepay environment setting.');
+    }
+
+    $apiBase = $environment === 'sandbox'
+        ? 'https://sandbox.api.getsafepay.com'
+        : 'https://api.getsafepay.com';
+    $requestBody = json_encode([
+        'environment' => $environment,
+        // Safepay expects amounts in the currency's smallest unit (paisa for PKR).
+        'amount'      => (int) round($amount * 100),
+        'currency'    => 'PKR',
+        'client'      => (string) config('payments.safepay_api_key'),
+    ], JSON_THROW_ON_ERROR);
+
+    $curl = curl_init($apiBase . '/order/v1/init');
+    if ($curl === false) {
+        throw new RuntimeException('Could not start the Safepay checkout request.');
+    }
+
+    curl_setopt_array($curl, [
+        CURLOPT_POST            => true,
+        CURLOPT_POSTFIELDS      => $requestBody,
+        CURLOPT_HTTPHEADER      => ['Accept: application/json', 'Content-Type: application/json'],
+        CURLOPT_RETURNTRANSFER  => true,
+        CURLOPT_CONNECTTIMEOUT  => 8,
+        CURLOPT_TIMEOUT         => 20,
+        CURLOPT_SSL_VERIFYPEER  => true,
+        CURLOPT_SSL_VERIFYHOST  => 2,
+    ]);
+
+    $responseBody = curl_exec($curl);
+    $curlError = curl_error($curl);
+    $httpStatus = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+
+    if (!is_string($responseBody)) {
+        error_log('Safepay checkout request failed: ' . $curlError);
+        throw new RuntimeException('The card checkout provider could not be reached. Please try again or use bank transfer.');
+    }
+
+    $response = json_decode($responseBody, true);
+    if (
+        $httpStatus < 200
+        || $httpStatus >= 300
+        || !is_array($response)
+        || ($response['status']['message'] ?? '') !== 'success'
+        || !is_string($response['data']['token'] ?? null)
+        || $response['data']['token'] === ''
+    ) {
+        error_log('Safepay checkout rejected request (HTTP ' . $httpStatus . ').');
+        throw new RuntimeException('The card checkout provider rejected the request. Please try again or use bank transfer.');
+    }
+
+    $checkoutBase = $environment === 'sandbox'
+        ? 'https://sandbox.api.getsafepay.com/checkout/pay'
+        : 'https://getsafepay.com/checkout/pay';
+
+    return $checkoutBase . '?' . http_build_query([
+        'env'          => $environment,
+        'beacon'       => $response['data']['token'],
+        'source'       => 'custom',
+        'order_id'     => $reference,
+        'redirect_url' => $successUrl,
+        'cancel_url'   => $cancelUrl,
+        'webhooks'     => 'false',
+    ], '', '&', PHP_QUERY_RFC3986);
+}
+
+function payment_safepay_signature_valid(string $tracker, string $signature): bool
+{
+    $secret = (string) config('payments.safepay_v1_secret', '');
+    $tracker = trim($tracker);
+    $signature = strtolower(trim($signature));
+
+    if ($secret === '' || $tracker === '' || preg_match('/^[a-f0-9]{64}$/', $signature) !== 1) {
+        return false;
+    }
+
+    return hash_equals(hash_hmac('sha256', $tracker, $secret), $signature);
+}
+
+function payment_safepay_verify_payment(string $tracker, string $reference, float $expectedAmount): void
+{
+    if (!payment_safepay_configured() || !function_exists('curl_init')) {
+        throw new RuntimeException('Safepay payment verification is unavailable.');
+    }
+
+    if (preg_match('/^track_[A-Za-z0-9-]{20,}$/', $tracker) !== 1) {
+        throw new RuntimeException('Safepay returned an invalid payment tracker.');
+    }
+
+    $environment = strtolower(trim((string) config('payments.safepay_environment', 'sandbox')));
+    if (!in_array($environment, ['sandbox', 'production'], true)) {
+        throw new RuntimeException('Card checkout has an invalid Safepay environment setting.');
+    }
+
+    $apiBase = $environment === 'sandbox'
+        ? 'https://sandbox.api.getsafepay.com'
+        : 'https://api.getsafepay.com';
+    $curl = curl_init($apiBase . '/reporter/api/v2/payments/' . rawurlencode($tracker));
+    if ($curl === false) {
+        throw new RuntimeException('Could not start Safepay payment verification.');
+    }
+
+    curl_setopt_array($curl, [
+        CURLOPT_HTTPGET          => true,
+        CURLOPT_HTTPHEADER       => ['Accept: application/json', 'X-SFPY-MERCHANT-SECRET: ' . (string) config('payments.safepay_v1_secret')],
+        CURLOPT_RETURNTRANSFER   => true,
+        CURLOPT_CONNECTTIMEOUT   => 8,
+        CURLOPT_TIMEOUT          => 20,
+        CURLOPT_SSL_VERIFYPEER   => true,
+        CURLOPT_SSL_VERIFYHOST   => 2,
+    ]);
+
+    $responseBody = curl_exec($curl);
+    $curlError = curl_error($curl);
+    $httpStatus = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+
+    if (!is_string($responseBody)) {
+        error_log('Safepay status request failed: ' . $curlError);
+        throw new RuntimeException('Safepay could not confirm this payment. Contact support before retrying.');
+    }
+
+    $response = json_decode($responseBody, true);
+    $payment = is_array($response) ? ($response['data'] ?? null) : null;
+    $providerOrderId = is_array($payment)
+        ? ($payment['metadata']['order_id']['value'] ?? null)
+        : null;
+    $capture = is_array($payment) ? ($payment['charge']['capture'] ?? null) : null;
+    $amount = is_array($payment) ? ($payment['charge']['amount'] ?? null) : null;
+    $expectedMinorAmount = (int) round($expectedAmount * 100);
+
+    if (
+        $httpStatus < 200
+        || $httpStatus >= 300
+        || !is_array($payment)
+        || ($response['status']['message'] ?? '') !== 'success'
+        || ($payment['token'] ?? null) !== $tracker
+        || ($payment['is_success'] ?? false) !== true
+        || !is_array($capture)
+        || !is_array($amount)
+        || ($amount['currency'] ?? null) !== 'PKR'
+        || !is_numeric($amount['amount'] ?? null)
+        || (int) $amount['amount'] !== $expectedMinorAmount
+        || !is_string($providerOrderId)
+        || !hash_equals($reference, $providerOrderId)
+    ) {
+        error_log('Safepay payment verification did not match the pending order (HTTP ' . $httpStatus . ').');
+        throw new RuntimeException('Safepay could not confirm the expected payment. Contact support before retrying.');
+    }
 }
 
 function payment_refund_days(): int
@@ -56,7 +239,8 @@ function payment_checkout_totals(array $prices): array
     }
 
     $count = count($prices);
-    $deliveryFee = $count > 0 ? payment_delivery_fee() : 0.0;
+    // Route fees are added after quotes are accepted at checkout.
+    $deliveryFee = 0.0;
 
     return [
         'count'         => $count,
@@ -239,8 +423,10 @@ function clear_payment_intent(): void
 }
 
 /**
- * Inspect-first handover: accept the bike and pay the balance, or reject it
- * and request a refund of the online advance. The delivery fee is retained.
+ * Inspect-first handover: the buyer inspects the bike at the destination
+ * carrier office and accepts (then pays the remaining balance into escrow) or
+ * rejects it (advance refund request). Accepting never settles the order by
+ * itself: admin escrow verification and payout release complete the sale.
  */
 function settle_order_inspection(int $orderId, int $buyerId, string $decision): void
 {
@@ -254,7 +440,8 @@ function settle_order_inspection(int $orderId, int $buyerId, string $decision): 
     try {
         $statement = $pdo->prepare(
             "SELECT o.*, b.title, o.source AS bike_source, b.id AS bike_id,
-                    p.id AS payment_id, p.method AS payment_method, p.status AS payment_status
+                    p.id AS payment_id, p.method AS payment_method, p.status AS payment_status,
+                    p.balance_status AS payment_balance_status
              FROM bb_orders o
              INNER JOIN bb_bikes b ON b.id = o.bike_id
              LEFT JOIN bb_payments p ON p.order_id = o.id
@@ -275,6 +462,10 @@ function settle_order_inspection(int $orderId, int $buyerId, string $decision): 
             throw new RuntimeException('This order has already been closed.');
         }
 
+        if ((string) $order['arrival_status'] !== 'arrived') {
+            throw new RuntimeException('Inspection is available once the bike reaches the carrier office in your city.');
+        }
+
         if ((string) $order['inspection_status'] !== 'pending') {
             throw new RuntimeException('The inspection decision for this order is already recorded.');
         }
@@ -284,45 +475,67 @@ function settle_order_inspection(int $orderId, int $buyerId, string $decision): 
         }
 
         if ($decision === 'accepted') {
+            if ((string) ($order['payment_balance_status'] ?? 'pending') === 'paid') {
+                throw new RuntimeException('The balance payment for this order is already recorded.');
+            }
+
             $updateOrder = $pdo->prepare(
                 "UPDATE bb_orders
-                 SET status = 'completed',
-                     inspection_status = 'accepted',
+                 SET inspection_status = 'accepted',
                      refund_status = 'not_required',
-                     balance_due = 0,
-                     balance_paid_at = NOW()
-                 WHERE id = :id"
+                     escrow_status = CASE WHEN escrow_status = 'pending' THEN 'advance_held' ELSE escrow_status END
+                 WHERE id = :id AND status = 'confirmed'"
             );
             $updateOrder->execute(['id' => $orderId]);
 
-            $updateBike = $pdo->prepare("UPDATE bb_bikes SET status = 'sold' WHERE id = :id");
-            $updateBike->execute(['id' => (int) $order['bike_id']]);
+            if ($updateOrder->rowCount() !== 1) {
+                throw new RuntimeException('Confirm the advance payment before accepting the bike.');
+            }
 
             if (!empty($order['payment_id'])) {
                 $updatePayment = $pdo->prepare(
                     "UPDATE bb_payments
-                     SET status = 'paid',
-                         balance_due = 0,
-                         paid_at = COALESCE(paid_at, NOW())
-                     WHERE order_id = :order_id"
+                     SET escrow_status = CASE WHEN escrow_status = 'pending' THEN 'advance_held' ELSE escrow_status END
+                     WHERE id = :payment_id"
                 );
-                $updatePayment->execute(['order_id' => $orderId]);
+                $updatePayment->execute(['payment_id' => (int) $order['payment_id']]);
             }
 
             $pdo->commit();
 
+            $balanceDue = round((float) $order['balance_due'], 2);
+
+            notify_user(
+                $buyerId,
+                'Bike accepted — pay the remaining balance',
+                'You accepted “' . $order['title'] . '” at inspection. Pay the remaining '
+                    . format_price($balanceDue) . ' into escrow on your order page. The funds are held by the marketplace, '
+                    . 'verified by the admin team, and released to the seller minus commission. Your receipt is issued after payment.',
+                'success',
+                'orders.php'
+            );
             notify_user(
                 (int) $order['seller_id'],
-                'Handover accepted',
-                'The buyer accepted “' . $order['title'] . '” at inspection. Order '
-                    . $order['order_number'] . ' is complete.',
-                'success',
+                'Buyer accepted the bike',
+                'The buyer accepted “' . $order['title'] . '” at inspection. They will now pay the remaining '
+                    . format_price($balanceDue) . ' into escrow. Order ' . $order['order_number']
+                    . ' completes after the admin team verifies the balance and releases your payout.',
+                'info',
                 'seller.php?tab=orders'
             );
-            notify_user($buyerId, 'Bike accepted', 'Thanks for confirming the handover. Your seller payout is now being processed.', 'success', 'orders.php');
-            notify_admins('Order completed after inspection', 'Order ' . $order['order_number'] . ' was accepted at delivery.', 'info', 'admin.php?tab=orders');
+            notify_admins(
+                'Bike accepted — awaiting balance payment',
+                'The buyer accepted order ' . $order['order_number'] . ' at inspection. Remaining balance '
+                    . format_price($balanceDue) . ' is due into escrow.',
+                'info',
+                'admin.php?tab=orders'
+            );
 
             return;
+        }
+
+        if ((string) ($order['payment_balance_status'] ?? 'pending') === 'paid') {
+            throw new RuntimeException('The balance payment is already held in escrow. Contact support to resolve a refund.');
         }
 
         $refundable = round((float) $order['advance_amount'], 2);
@@ -333,6 +546,7 @@ function settle_order_inspection(int $orderId, int $buyerId, string $decision): 
              SET status = 'cancelled',
                  inspection_status = 'rejected',
                  refund_status = 'pending',
+                 escrow_status = 'refund_pending',
                  refund_due_at = :refund_due_at,
                  balance_due = 0
              WHERE id = :id"
@@ -353,17 +567,30 @@ function settle_order_inspection(int $orderId, int $buyerId, string $decision): 
             $updatePayment = $pdo->prepare(
                 "UPDATE bb_payments
                  SET status = 'refund_pending',
+                     escrow_status = 'refund_pending',
                      refund_status = 'pending',
                      refund_due_at = :refund_due_at,
                      refunded_amount = :refunded_amount
-                 WHERE order_id = :order_id"
+                 WHERE id = :payment_id"
             );
             $updatePayment->execute([
                 'refund_due_at'   => $refundDueAt,
                 'refunded_amount' => $refundable,
-                'order_id'        => $orderId,
+                'payment_id'      => (int) $order['payment_id'],
             ]);
         }
+
+        $order['balance_due'] = 0;
+        escrow_log_event(
+            $pdo,
+            $order,
+            'refund',
+            'pending',
+            $refundable,
+            (string) ($order['payment_method'] ?? ''),
+            null,
+            'Buyer rejected the bike at inspection; advance refund request recorded.'
+        );
 
         $pdo->commit();
 
@@ -371,8 +598,7 @@ function settle_order_inspection(int $orderId, int $buyerId, string $decision): 
             $buyerId,
             'Refund requested',
             'You rejected “' . $order['title'] . '” at inspection. ' . format_price($refundable)
-                . ' will be refunded to your original payment method within ' . payment_refund_days()
-                . ' business days. The delivery fee is retained.',
+                . ' is now pending refund processing. The carrier fee is handled under the carrier terms and dispatch status.',
             'warning',
             'orders.php'
         );
@@ -392,7 +618,10 @@ function settle_order_inspection(int $orderId, int $buyerId, string $decision): 
             'admin.php?tab=orders'
         );
     } catch (Throwable $exception) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
         throw $exception;
     }
 }

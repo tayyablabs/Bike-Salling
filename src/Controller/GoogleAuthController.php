@@ -46,16 +46,19 @@ final class GoogleAuthController
         } catch (RuntimeException $exception) {
             error_log('Google sign-in could not start: ' . $exception->getMessage());
             flash($exception->getMessage(), 'error');
-            redirect(app_route_url('login.php'));
+            redirect(app_route_url($flow === 'signup' ? 'signup.php' : 'login.php'));
         }
     }
 
     public function callback(): void
     {
+        $pendingFlow = (string) ($_SESSION['google_oauth']['flow'] ?? 'login');
+        $returnPage = $pendingFlow === 'signup' ? 'signup.php' : 'login.php';
+
         if (isset($_GET['error'])) {
             unset($_SESSION['google_oauth']);
             flash('Google sign-in was cancelled or denied.', 'error');
-            redirect(app_route_url('login.php'));
+            redirect(app_route_url($returnPage));
         }
 
         try {
@@ -74,7 +77,7 @@ final class GoogleAuthController
         } catch (RuntimeException $exception) {
             error_log('Google sign-in failed: ' . $exception->getMessage());
             flash($exception->getMessage(), 'error');
-            redirect(app_route_url('login.php'));
+            redirect(app_route_url($returnPage));
         }
     }
 

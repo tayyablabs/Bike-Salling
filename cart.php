@@ -127,13 +127,15 @@ require VIEW_PATH . '/header.php';
                         $isAvailable = $item['status'] === 'available'
                             && $item['listing_type'] === 'fixed'
                             && (int) $item['seller_id'] !== $userId;
+                        $cartImages = bike_gallery_images_for((int) $item['id'], (string) ($item['image_path'] ?? ''));
+                        $cartImagePath = $cartImages[0]['path'] ?? null;
                         ?>
                         <article class="card bb-card border-0">
                             <div class="card-body">
                                 <div class="row g-3 align-items-center">
                                     <div class="col-4 col-sm-3">
-                                        <a href="bike.php?id=<?= (int) $item['id'] ?>">
-                                            <img class="img-fluid rounded bb-cart-image" src="<?= e(image_url($item['image_path'])) ?>" alt="<?= e($item['title']) ?>">
+                                        <a class="bb-cart-image-link" href="bike.php?id=<?= (int) $item['id'] ?>" aria-label="View <?= e($item['title']) ?> photos">
+                                            <img class="img-fluid rounded bb-cart-image" src="<?= e(image_url($cartImagePath)) ?>" alt="<?= e($item['title']) ?>" loading="lazy" decoding="async">
                                         </a>
                                     </div>
                                     <div class="col-8 col-sm-5">
@@ -175,12 +177,12 @@ require VIEW_PATH . '/header.php';
                                     <span><?= e(format_price($checkoutTotals['advance_total'])) ?></span>
                                 </div>
                                 <div class="d-flex justify-content-between small">
-                                    <span class="text-secondary">Delivery & inspection</span>
-                                    <span><?= e(format_price($checkoutTotals['delivery_fee'])) ?></span>
+                                    <span class="text-secondary">Carrier route quote</span>
+                                    <span>Request before payment</span>
                                 </div>
                                 <div class="d-flex justify-content-between border-top pt-2">
-                                    <span class="fw-semibold">Pay online now</span>
-                                    <strong class="text-danger fs-5"><?= e(format_price($checkoutTotals['payable_now'])) ?></strong>
+                                    <span class="fw-semibold">Next step</span>
+                                    <strong class="text-danger fs-5">Get route quote</strong>
                                 </div>
                                 <div class="d-flex justify-content-between small">
                                     <span class="text-secondary">Balance after inspection</span>
@@ -189,7 +191,7 @@ require VIEW_PATH . '/header.php';
                             </div>
                             <div class="alert alert-light border small mb-3">
                                 <i class="bi bi-shield-check text-danger me-1"></i>
-                                Pay the balance only after you inspect and accept the bike. Decline at delivery and your advance is refunded; only the delivery fee is retained.
+                                Transport is quoted from each seller city to your destination city. You collect the bike from the named carrier office; no home delivery is included.
                             </div>
                             <a class="btn btn-danger btn-lg w-100" href="checkout.php">
                                 Continue to secure checkout <i class="bi bi-arrow-right ms-1"></i>

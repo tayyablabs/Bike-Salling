@@ -76,6 +76,7 @@ final class ReportExportController
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <title>Bike Bazaar — Safety reports</title>
+            <link rel="icon" type="image/png" href="<?= $escape(asset_url('assets/images/logo.png')) ?>">
             <style>
                 body { color: #202124; font: 14px/1.45 Arial, sans-serif; margin: 2rem auto; max-width: 1100px; }
                 h1 { margin-bottom: .25rem; }
@@ -87,7 +88,8 @@ final class ReportExportController
             </style>
         </head>
         <body>
-            <div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button></div>
+            <div class="toolbar"><button type="button" data-print-report>Print / Save as PDF</button></div>
+            <script src="<?= $escape(asset_url('assets/js/print-report.js')) ?>" defer></script>
             <h1>Bike Bazaar safety reports</h1>
             <p class="meta">Generated <?= $escape(date('Y-m-d H:i T')) ?> · <?= count($reports) ?> report(s)</p>
             <?php foreach ($reports as $report): ?>

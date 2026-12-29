@@ -7,6 +7,8 @@
 
     document.querySelectorAll("[data-cnic-format]").forEach(function (input) {
         var format = function () {
+            var caret = document.activeElement === input ? input.selectionStart : null;
+            var digitsBefore = caret === null ? 0 : input.value.slice(0, caret).replace(/\D+/g, "").length;
             var digits = input.value.replace(/\D+/g, "").slice(0, 13);
             var formatted = digits;
 
@@ -19,6 +21,14 @@
             }
 
             input.value = formatted;
+
+            if (caret !== null) {
+                var position = 0;
+                for (var seen = 0; position < formatted.length && seen < digitsBefore; position++) {
+                    if (/\d/.test(formatted[position])) seen++;
+                }
+                input.setSelectionRange(position, position);
+            }
         };
 
         input.addEventListener("input", format);

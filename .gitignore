@@ -1,0 +1,7 @@
+# Local runtime files (may contain email verification and reset tokens)
+/storage/
+
+# Local environment secrets
+/.env
+/.env.*
+!/.env.example

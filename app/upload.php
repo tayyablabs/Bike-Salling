@@ -67,3 +67,62 @@ function store_uploaded_image(array $file): ?string
 
     return (string) config('uploads.public_prefix', 'uploads/') . $filename;
 }
+
+/**
+ * Validate and store a bounded multi-file bike photo upload.
+ *
+ * @param array<string, mixed> $files PHP's normalized multi-file upload entry.
+ * @return list<string> Public relative paths in upload order.
+ */
+function store_uploaded_images(array $files, int $maximum): array
+{
+    $names = $files['name'] ?? [];
+    if (!is_array($names) || $names === []) {
+        return [];
+    }
+
+    foreach (['type', 'tmp_name', 'error', 'size'] as $field) {
+        if (!is_array($files[$field] ?? null) || count($files[$field]) !== count($names)) {
+            throw new RuntimeException('The selected photos could not be read. Please try again.');
+        }
+    }
+
+    $selectedIndexes = array_values(array_filter(
+        array_keys($names),
+        static fn (int|string $index): bool => (int) ($files['error'][$index] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE
+    ));
+    if ($selectedIndexes === []) {
+        return [];
+    }
+
+    if ($maximum < 1 || count($selectedIndexes) > $maximum) {
+        throw new RuntimeException('Choose no more than ' . max(0, $maximum) . ' photos.');
+    }
+
+    $stored = [];
+
+    try {
+        foreach ($selectedIndexes as $index) {
+            $file = [];
+            foreach (['name', 'type', 'tmp_name', 'error', 'size'] as $field) {
+                $file[$field] = $files[$field][$index] ?? null;
+            }
+
+            $path = store_uploaded_image($file);
+            if ($path !== null) {
+                $stored[] = $path;
+            }
+        }
+    } catch (Throwable $exception) {
+        foreach ($stored as $path) {
+            $absolutePath = PUBLIC_PATH . '/' . $path;
+            if (is_file($absolutePath)) {
+                @unlink($absolutePath);
+            }
+        }
+
+        throw $exception;
+    }
+
+    return $stored;
+}

@@ -6,7 +6,6 @@ require_once __DIR__ . '/app/bootstrap.php';
 
 $contact = config('contact', []);
 $refundDays = payment_refund_days();
-$deliveryFee = payment_delivery_fee();
 $advanceRate = (float) config('marketplace.advance_rate', 5);
 $advanceMin = (float) config('marketplace.advance_min', 2000);
 $examplePrice = 250000.0;
@@ -15,7 +14,7 @@ $exampleBalance = $examplePrice - $exampleAdvance;
 $updated = '3 November 2026';
 
 $pageTitle = 'Refund & inspection policy';
-$pageDescription = 'How the refundable advance, delivery fee, inspection decision, and refund timeline work.';
+$pageDescription = 'How the refundable advance, city-to-city carrier quote, inspection decision, and refund timeline work.';
 
 require VIEW_PATH . '/header.php';
 ?>
@@ -63,8 +62,7 @@ require VIEW_PATH . '/header.php';
                                             <span class="bb-trust-icon mb-2"><i class="bi bi-truck"></i></span>
                                             <strong class="d-block">Delivery fee</strong>
                                             <p class="small text-secondary mb-0">
-                                                <?= e(format_price($deliveryFee)) ?> per order. Non-refundable once the bike is dispatched,
-                                                whether you accept or decline.
+                                                A route-specific transport quote is shown before payment. You collect the bike from the carrier office in your destination city; home delivery is not included.
                                             </p>
                                         </div>
                                     </div>
@@ -75,7 +73,7 @@ require VIEW_PATH . '/header.php';
                                             <span class="bb-trust-icon mb-2"><i class="bi bi-cash-coin"></i></span>
                                             <strong class="d-block">Balance at handover</strong>
                                             <p class="small text-secondary mb-0">
-                                                Paid only after you inspect and accept the bike. Nothing extra is charged if you decline.
+                                                Paid only after you inspect and accept the bike.                                                 No bike balance is due if you decline; carrier return terms may apply.
                                             </p>
                                         </div>
                                     </div>
@@ -84,8 +82,8 @@ require VIEW_PATH . '/header.php';
 
                             <h2>1. What you pay online</h2>
                             <p>
-                                At checkout you pay the refundable advance plus the delivery and inspection fee. The bike
-                                balance is never collected online and never collected before inspection.
+                                At checkout you pay the refundable advance plus the carrier fee quoted for the route. The bike
+                                balance is never collected online or before inspection.
                             </p>
                             <div class="table-responsive my-3">
                                 <table class="table table-sm align-middle">
@@ -100,13 +98,13 @@ require VIEW_PATH . '/header.php';
                                             <td><span class="badge text-bg-success">Yes, if declined</span></td>
                                         </tr>
                                         <tr>
-                                            <td>Delivery &amp; inspection fee</td>
-                                            <td class="text-end"><?= e(format_price($deliveryFee)) ?></td>
-                                            <td><span class="badge text-bg-secondary">No</span></td>
+                                            <td>Carrier transport fee</td>
+                                            <td class="text-end">Route quote shown at checkout</td>
+                                            <td><span class="badge text-bg-secondary">Carrier terms</span></td>
                                         </tr>
                                         <tr class="fw-semibold">
                                             <td>Paid online now</td>
-                                            <td class="text-end"><?= e(format_price($exampleAdvance + $deliveryFee)) ?></td>
+                                            <td class="text-end">Advance + accepted route quote</td>
                                             <td></td>
                                         </tr>
                                         <tr>
@@ -125,14 +123,13 @@ require VIEW_PATH . '/header.php';
                                 <li>Pay the remaining balance at handover by the method agreed with the delivery team.</li>
                                 <li>The order is marked complete and the seller payout is processed.</li>
                             </ol>
-                            <p>The advance is treated as part of the bike price. The delivery fee remains non-refundable.</p>
+                            <p>The advance is treated as part of the bike price. The carrier fee follows the accepted quote and is handled under the carrier terms; if the bike has already been dispatched, it is not refunded by the marketplace.</p>
 
                             <h2>3. If you decline the bike</h2>
                             <ol>
-                                <li>Return the bike at the delivery point and record the decline on your orders page.</li>
+                                <li>Follow the carrier's return process and record the decline on your orders page.</li>
                                 <li>The order is cancelled and the listing returns to the marketplace.</li>
-                                <li>The delivery fee is retained from your online payment.</li>
-                                <li>The advance is queued for refund to your original payment method.</li>
+                                <li>The advance is queued for refund; any transport-fee refund follows the carrier's terms and dispatch status.</li>
                             </ol>
                             <p>
                                 The refund is due within <strong><?= e((string) $refundDays) ?> business days</strong> of the
@@ -157,15 +154,14 @@ require VIEW_PATH . '/header.php';
 
                             <h2>6. Card payments</h2>
                             <p>
-                                Card payments are processed in demo mode in this build. When a live payment provider is
-                                connected, refunds will be sent to the card used for the original payment. We store only
-                                the card brand, last four digits, amount, status, and gateway reference, never the full
-                                card number or security code.
+                                Card checkout uses Safepay-hosted checkout when merchant credentials are configured; card
+                                details are entered on Safepay and are not stored by Bike Bazaar. Otherwise card checkout
+                                remains unavailable (except when a developer explicitly enables local demo mode).
                             </p>
 
                             <h2>7. What is not refundable</h2>
                             <ul>
-                                <li>The delivery and inspection fee, once the bike has been dispatched.</li>
+                                <li>The carrier transport fee, once the bike has been dispatched, subject to carrier terms.</li>
                                 <li>Any amount paid directly to the seller for the bike balance at handover, which is handled under the seller's own terms and applicable law.</li>
                                 <li>Amounts connected to a fraudulent claim, a false report, or misuse of the service.</li>
                             </ul>

@@ -288,12 +288,35 @@ require VIEW_PATH . '/header.php';
                     $displayPrice = $auction
                         ? ($bike['current_bid'] !== null ? $bike['current_bid'] : $bike['starting_bid'])
                         : $bike['price'];
+                    $bikeGallery = bike_gallery_images_for((int) $bike['id'], (string) ($bike['image_path'] ?? ''));
+                    $bikeGalleryPayload = array_map(
+                        static fn (array $image): array => [
+                            'url'    => image_url($image['path']),
+                            'sample' => (bool) $image['sample'],
+                        ],
+                        $bikeGallery
+                    );
+                    $coverImage = $bikeGallery[0] ?? ['path' => (string) $bike['image_path'], 'sample' => false];
                     ?>
                     <div class="col">
                         <article class="card bb-bike-card border-0 h-100 overflow-hidden">
-                            <a href="bike.php?id=<?= (int) $bike['id'] ?>" class="ratio ratio-4x3 bg-body-secondary d-block overflow-hidden">
-                                <img class="w-100 h-100 object-fit-cover" src="<?= e(image_url($bike['image_path'])) ?>" alt="<?= e($bike['title']) ?>" loading="lazy">
-                            </a>
+                            <div class="bg-body-secondary overflow-hidden bb-bike-card-media">
+                                <button
+                                    type="button"
+                                    class="bb-gallery-open-btn"
+                                    data-bike-gallery-open
+                                    data-gallery-title="<?= e($bike['title']) ?>"
+                                    data-gallery-url="bike.php?id=<?= (int) $bike['id'] ?>"
+                                    data-gallery-images="<?= e(json_encode($bikeGalleryPayload, JSON_UNESCAPED_SLASHES)) ?>"
+                                    aria-label="Open photo gallery for <?= e($bike['title']) ?> (<?= count($bikeGallery) ?> photos)"
+                                >
+                                    <img class="w-100 h-100 object-fit-cover" src="<?= e(image_url($coverImage['path'])) ?>" alt="<?= e($bike['title']) ?>" loading="lazy">
+                                </button>
+                                <?php if ($coverImage['sample']): ?>
+                                    <span class="badge text-bg-dark bb-gallery-sample-badge">Sample photo</span>
+                                <?php endif; ?>
+                                <span class="badge text-bg-dark bb-gallery-count-badge" aria-hidden="true"><i class="bi bi-images me-1"></i><?= count($bikeGallery) ?></span>
+                            </div>
                             <div class="card-body d-flex flex-column">
                                 <div class="d-flex align-items-start justify-content-between gap-2 mb-1">
                                     <span class="small text-secondary"><?= e($bike['brand']) ?> · <?= e($bike['model_year']) ?></span>

@@ -19,13 +19,16 @@ if (!$user) {
 }
 
 $form = [
-    'full_name'        => (string) $user['full_name'],
-    'phone'            => (string) ($user['phone'] ?? ''),
-    'cnic'             => (string) ($user['cnic'] ?? ''),
-    'business_name'    => (string) ($user['business_name'] ?? ''),
-    'business_address' => (string) ($user['business_address'] ?? ''),
-    'city'             => (string) ($user['city'] ?? ''),
-    'seller_bio'       => (string) ($user['seller_bio'] ?? ''),
+    'full_name'          => (string) $user['full_name'],
+    'phone'              => (string) ($user['phone'] ?? ''),
+    'cnic'               => (string) ($user['cnic'] ?? ''),
+    'business_name'      => (string) ($user['business_name'] ?? ''),
+    'business_address'   => (string) ($user['business_address'] ?? ''),
+    'city'               => (string) ($user['city'] ?? ''),
+    'seller_bio'         => (string) ($user['seller_bio'] ?? ''),
+    'bank_name'          => (string) ($user['bank_name'] ?? ''),
+    'bank_account_title' => (string) ($user['bank_account_title'] ?? ''),
+    'bank_account_number'=> (string) ($user['bank_account_number'] ?? ''),
 ];
 
 $error = '';
@@ -37,25 +40,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $form[$field] = trim((string) ($_POST[$field] ?? ''));
     }
 
-    $cnicDigits = preg_replace('/\D+/', '', $form['cnic']) ?? '';
-    $submitVerification = isset($_POST['submit_verification']);
+    $form['full_name'] = normalize_single_line($form['full_name']);
+    $form['phone'] = normalize_phone($form['phone']);
+    $form['cnic'] = normalize_cnic_digits($form['cnic']);
+    $form['business_name'] = normalize_single_line($form['business_name']);
+    $form['business_address'] = normalize_single_line($form['business_address']);
+    $form['city'] = normalize_single_line($form['city']);
+    $form['bank_name'] = normalize_single_line($form['bank_name']);
+    $form['bank_account_title'] = normalize_single_line($form['bank_account_title']);
+    $form['bank_account_number'] = normalize_bank_account($form['bank_account_number']);
 
-    if ($form['full_name'] === '' || mb_strlen($form['full_name']) > 120) {
-        $error = 'Enter your full name up to 120 characters.';
-    } elseif ($form['phone'] !== '' && mb_strlen($form['phone']) > 30) {
-        $error = 'Enter a phone number up to 30 characters.';
-    } elseif ($form['cnic'] !== '' && strlen($cnicDigits) !== 13) {
+    $cnicDigits = $form['cnic'];
+    $submitVerification = isset($_POST['submit_verification']);
+    $bankFieldsFilled = $form['bank_name'] !== '' || $form['bank_account_title'] !== '' || $form['bank_account_number'] !== '';
+    $bankFieldsComplete = $form['bank_name'] !== '' && $form['bank_account_title'] !== '' && $form['bank_account_number'] !== '';
+
+    if (!valid_person_name($form['full_name'], 2, 120)) {
+        $error = 'Enter your full name using letters, spaces, hyphens, or apostrophes (up to 120 characters).';
+    } elseif (!valid_phone_number($form['phone'])) {
+        $error = 'Enter a valid phone number (7–15 digits), or leave it blank.';
+    } elseif ($form['cnic'] !== '' && !valid_cnic($form['cnic'])) {
         $error = 'Enter a CNIC with 13 digits, for example 34101-1234567-1.';
-    } elseif ($form['business_name'] !== '' && mb_strlen($form['business_name']) > 150) {
-        $error = 'Business name must be 150 characters or fewer.';
-    } elseif ($form['business_address'] !== '' && mb_strlen($form['business_address']) > 255) {
-        $error = 'Business address must be 255 characters or fewer.';
-    } elseif ($form['city'] !== '' && mb_strlen($form['city']) > 100) {
-        $error = 'City must be 100 characters or fewer.';
-    } elseif (mb_strlen($form['seller_bio']) > 2000) {
-        $error = 'Your about section must be 2000 characters or fewer.';
-    } elseif ($submitVerification && ($form['phone'] === '' || $cnicDigits === '' || $form['business_address'] === '' || $form['city'] === '')) {
-        $error = 'Phone, CNIC, business address, and city are required to request verification.';
+    } elseif ($form['business_name'] !== '' && !valid_business_name($form['business_name'])) {
+        $error = 'Enter a valid business name up to 150 characters.';
+    } elseif ($form['business_address'] !== '' && (mb_strlen($form['business_address']) < 5 || mb_strlen($form['business_address']) > 255 || !valid_multiline_text($form['business_address'], 255))) {
+        $error = 'Enter a valid business address between 5 and 255 characters.';
+    } elseif ($form['city'] !== '' && !valid_place_name($form['city'], 2, 100)) {
+        $error = 'Enter a valid city name up to 100 characters.';
+    } elseif (!valid_multiline_text($form['seller_bio'], 2000)) {
+        $error = 'Your about section must be 2000 characters or fewer without control characters.';
+    } elseif ($form['bank_name'] !== '' && !valid_bank_name($form['bank_name'])) {
+        $error = 'Enter a valid bank name up to 150 characters.';
+    } elseif ($form['bank_account_title'] !== '' && !valid_bank_account_title($form['bank_account_title'])) {
+        $error = 'Enter the bank account title exactly as it appears on the account (letters, spaces, hyphens, or apostrophes).';
+    } elseif ($form['bank_account_number'] !== '' && !valid_bank_account_number($form['bank_account_number'])) {
+        $error = 'Enter a valid bank account number or Pakistani IBAN (PK00XXXX0000000000000000).';
+    } elseif ($bankFieldsFilled && !$bankFieldsComplete) {
+        $error = 'Enter the bank name, account title, and account number together.';
+    } elseif ($submitVerification && (
+        $form['phone'] === ''
+        || $cnicDigits === ''
+        || $form['business_address'] === ''
+        || $form['city'] === ''
+        || !$bankFieldsComplete
+    )) {
+        $error = 'Phone, CNIC, business address, city, and complete bank details are required to request verification.';
     }
 
     if ($error === '') {
@@ -67,6 +96,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $note = null;
         }
 
+        $existingBank = [
+            'bank_name'           => (string) ($user['bank_name'] ?? ''),
+            'bank_account_title'  => (string) ($user['bank_account_title'] ?? ''),
+            'bank_account_number' => (string) ($user['bank_account_number'] ?? ''),
+        ];
+        $submittedBank = [
+            'bank_name'           => $form['bank_name'],
+            'bank_account_title'  => $form['bank_account_title'],
+            'bank_account_number' => $form['bank_account_number'],
+        ];
+        $bankChanged = $existingBank !== $submittedBank;
+        $existingBankStatus = (string) ($user['bank_verification_status'] ?? 'unverified');
+
+        if (!$bankFieldsComplete) {
+            $bankStatus = 'unverified';
+        } elseif ($bankChanged) {
+            $bankStatus = 'pending';
+        } elseif (in_array($existingBankStatus, ['unverified', 'pending', 'verified', 'rejected'], true)) {
+            $bankStatus = $existingBankStatus;
+        } else {
+            $bankStatus = 'pending';
+        }
+
+        $bankVerifiedAt = (!$bankChanged && $bankStatus === 'verified')
+            ? ($user['bank_verified_at'] ?? null)
+            : null;
+        $bankVerificationNote = !$bankChanged ? ($user['bank_verification_note'] ?? null) : null;
+
         try {
             $update = $pdo->prepare(
                 'UPDATE bb_users
@@ -77,21 +134,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      business_address = :business_address,
                      city = :city,
                      seller_bio = :seller_bio,
+                     bank_name = :bank_name,
+                     bank_account_title = :bank_account_title,
+                     bank_account_number = :bank_account_number,
+                     bank_verification_status = :bank_verification_status,
+                     bank_verified_at = :bank_verified_at,
+                     bank_verification_note = :bank_verification_note,
                      verification_status = :verification_status,
                      verification_note = :verification_note
                  WHERE id = :id'
             );
             $update->execute([
-                'full_name'           => $form['full_name'],
-                'phone'               => $form['phone'] !== '' ? $form['phone'] : null,
-                'cnic'                => $cnicDigits !== '' ? $cnicDigits : null,
-                'business_name'       => $form['business_name'] !== '' ? $form['business_name'] : null,
-                'business_address'    => $form['business_address'] !== '' ? $form['business_address'] : null,
-                'city'                => $form['city'] !== '' ? $form['city'] : null,
-                'seller_bio'          => $form['seller_bio'] !== '' ? $form['seller_bio'] : null,
-                'verification_status' => $verificationStatus,
-                'verification_note'   => $note,
-                'id'                  => $userId,
+                'full_name'               => $form['full_name'],
+                'phone'                   => $form['phone'] !== '' ? $form['phone'] : null,
+                'cnic'                    => $cnicDigits !== '' ? $cnicDigits : null,
+                'business_name'           => $form['business_name'] !== '' ? $form['business_name'] : null,
+                'business_address'        => $form['business_address'] !== '' ? $form['business_address'] : null,
+                'city'                    => $form['city'] !== '' ? $form['city'] : null,
+                'seller_bio'              => $form['seller_bio'] !== '' ? $form['seller_bio'] : null,
+                'bank_name'               => $form['bank_name'] !== '' ? $form['bank_name'] : null,
+                'bank_account_title'      => $form['bank_account_title'] !== '' ? $form['bank_account_title'] : null,
+                'bank_account_number'     => $form['bank_account_number'] !== '' ? $form['bank_account_number'] : null,
+                'bank_verification_status'=> $bankStatus,
+                'bank_verified_at'        => $bankVerifiedAt,
+                'bank_verification_note'  => $bankVerificationNote,
+                'verification_status'     => $verificationStatus,
+                'verification_note'       => $note,
+                'id'                      => $userId,
             ]);
 
             refresh_session_user();
@@ -99,11 +168,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($submitVerification && $verificationStatus === 'pending') {
                 notify_admins(
                     'Seller verification request',
-                    $form['full_name'] . ' submitted seller verification details. Review the profile and approve or reject the request.',
+                    $form['full_name'] . ' submitted seller verification and bank details. Review the profile, bank account, and approve or reject the request.',
                     'warning',
                     'admin-seller.php?id=' . $userId
                 );
-                flash('Your profile was saved and sent to the admin team for verification.');
+                flash('Your profile and bank details were saved and sent to the admin team for verification.');
+            } elseif ($bankChanged && $bankFieldsComplete) {
+                notify_admins(
+                    'Seller bank details updated',
+                    $form['full_name'] . ' updated bank account details. Verify the account before releasing payouts.',
+                    'info',
+                    'admin-seller.php?id=' . $userId
+                );
+                flash('Your seller profile was updated. Your new bank details are awaiting admin verification.');
             } else {
                 flash('Your seller profile was updated.');
             }
@@ -175,6 +252,12 @@ require VIEW_PATH . '/header.php';
                                         <?= nl2br(e($user['verification_note'])) ?>
                                     </div>
                                 <?php endif; ?>
+                                <?php if (!empty($user['bank_verification_note'])): ?>
+                                    <div class="alert alert-secondary">
+                                        <strong><i class="bi bi-bank me-1"></i>Bank review note:</strong>
+                                        <?= nl2br(e($user['bank_verification_note'])) ?>
+                                    </div>
+                                <?php endif; ?>
 
                                 <form method="post" action="seller-profile.php" class="row g-3">
                                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
@@ -207,6 +290,39 @@ require VIEW_PATH . '/header.php';
                                     <div class="col-12">
                                         <label class="form-label" for="seller_bio">About your shop</label>
                                         <textarea class="form-control" id="seller_bio" name="seller_bio" rows="4" maxlength="2000" placeholder="Tell buyers what you sell, how you inspect bikes, and where you are located."><?= e($form['seller_bio']) ?></textarea>
+                                    </div>
+
+                                    <div class="col-12">
+                                        <hr class="my-2">
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                            <div>
+                                                <h3 class="h6 mb-0"><i class="bi bi-bank me-1"></i>Seller bank account for payouts</h3>
+                                                <p class="small text-secondary mb-0">Payouts are released to this account after the buyer's balance payment is verified. Changing these details requires admin re-verification.</p>
+                                            </div>
+                                            <?= status_badge($user['bank_verification_status'] ?? 'unverified', bank_verification_label($user['bank_verification_status'] ?? 'unverified')) ?>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="bank_name">Bank name</label>
+                                        <input class="form-control" id="bank_name" name="bank_name" maxlength="150" value="<?= e($form['bank_name']) ?>" placeholder="e.g. Meezan Bank" autocomplete="off">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="bank_account_title">Account title</label>
+                                        <input class="form-control" id="bank_account_title" name="bank_account_title" maxlength="150" value="<?= e($form['bank_account_title']) ?>" placeholder="Exactly as printed on the account" autocomplete="off">
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label class="form-label" for="bank_account_number">Account number / IBAN</label>
+                                        <input class="form-control" id="bank_account_number" name="bank_account_number" maxlength="34" value="<?= e($form['bank_account_number']) ?>" placeholder="PK00XXXX0000000000000000" autocomplete="off" spellcheck="false">
+                                        <div class="form-text">Only the last four characters of a verified account are shown to admins in summaries.</div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">Current verified status</label>
+                                        <div class="form-control-plaintext small">
+                                            <?= e(bank_verification_label($user['bank_verification_status'] ?? 'unverified')) ?>
+                                            <?php if (!empty($user['bank_verified_at'])): ?>
+                                                <span class="d-block text-secondary">since <?= e(format_datetime($user['bank_verified_at'])) ?></span>
+                                            <?php endif; ?>
+                                        </div>
                                     </div>
 
                                     <div class="col-12 d-flex flex-column flex-sm-row gap-2 pt-2">
@@ -251,6 +367,8 @@ require VIEW_PATH . '/header.php';
                                     <dd class="col-7 text-end text-break"><?= e($user['email']) ?></dd>
                                     <dt class="col-5 text-secondary fw-normal">Verification</dt>
                                     <dd class="col-7 text-end"><?= verification_badge($user['verification_status']) ?></dd>
+                                    <dt class="col-5 text-secondary fw-normal">Bank</dt>
+                                    <dd class="col-7 text-end"><?= status_badge($user['bank_verification_status'] ?? 'unverified', bank_verification_label($user['bank_verification_status'] ?? 'unverified')) ?></dd>
                                     <dt class="col-5 text-secondary fw-normal">Trust</dt>
                                     <dd class="col-7 text-end"><?= trust_badge($user['trust_status']) ?></dd>
                                     <dt class="col-5 text-secondary fw-normal">Joined</dt>

@@ -32,11 +32,17 @@ DROP TABLE IF EXISTS `bb_reports`;
 DROP TABLE IF EXISTS `bb_feedback`;
 DROP TABLE IF EXISTS `bb_notifications`;
 DROP TABLE IF EXISTS `bb_seller_agreements`;
+DROP TABLE IF EXISTS `bb_delivery_quotes`;
+DROP TABLE IF EXISTS `bb_escrow_events`;
 DROP TABLE IF EXISTS `bb_payments`;
 DROP TABLE IF EXISTS `bb_orders`;
 DROP TABLE IF EXISTS `bb_bids`;
 DROP TABLE IF EXISTS `bb_cart_items`;
+DROP TABLE IF EXISTS `bb_bike_images`;
 DROP TABLE IF EXISTS `bb_bikes`;
+DROP TABLE IF EXISTS `bb_rate_limits`;
+DROP TABLE IF EXISTS `bb_otp_codes`;
+DROP TABLE IF EXISTS `bb_user_tokens`;
 DROP TABLE IF EXISTS `bb_users`;
 DROP TABLE IF EXISTS `bb_schema_meta`;
 
@@ -46,6 +52,7 @@ CREATE TABLE `bb_users` (
     `id`                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     `full_name`           VARCHAR(120) NOT NULL,
     `email`               VARCHAR(190) NOT NULL,
+    `email_verified_at`   DATETIME NULL,
     `google_sub`          VARCHAR(191) NULL,
     `phone`               VARCHAR(30) NULL,
     `cnic`                VARCHAR(20) NULL,
@@ -53,6 +60,12 @@ CREATE TABLE `bb_users` (
     `business_address`    VARCHAR(255) NULL,
     `city`                VARCHAR(100) NULL,
     `seller_bio`          TEXT NULL,
+    `bank_name`           VARCHAR(150) NULL,
+    `bank_account_title`  VARCHAR(150) NULL,
+    `bank_account_number` VARCHAR(64) NULL,
+    `bank_verification_status` ENUM('unverified','pending','verified','rejected') NOT NULL DEFAULT 'unverified',
+    `bank_verified_at`    DATETIME NULL,
+    `bank_verification_note` VARCHAR(500) NULL,
     `password_hash`       VARCHAR(255) NOT NULL,
     `role`                ENUM('buyer','seller','both','admin') NOT NULL DEFAULT 'buyer',
     `status`              ENUM('active','suspended') NOT NULL DEFAULT 'active',
@@ -66,6 +79,53 @@ CREATE TABLE `bb_users` (
     UNIQUE KEY `uq_bb_users_google_sub` (`google_sub`),
     KEY `idx_bb_users_verification` (`verification_status`),
     KEY `idx_bb_users_trust` (`trust_status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `bb_user_tokens` (
+    `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`    BIGINT UNSIGNED NOT NULL,
+    `purpose`    ENUM('email_verification','password_reset') NOT NULL,
+    `token_hash` CHAR(64) NOT NULL,
+    `expires_at` DATETIME NOT NULL,
+    `used_at`    DATETIME NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_bb_user_tokens_hash` (`token_hash`),
+    KEY `idx_bb_user_tokens_user` (`user_id`, `purpose`, `created_at`),
+    CONSTRAINT `fk_bb_user_tokens_user`
+        FOREIGN KEY (`user_id`) REFERENCES `bb_users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `bb_otp_codes` (
+    `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`      BIGINT UNSIGNED NOT NULL,
+    `purpose`      ENUM('email_verification','password_reset') NOT NULL,
+    `code_hash`    CHAR(64) NOT NULL,
+    `expires_at`   DATETIME NOT NULL,
+    `attempts`     TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    `max_attempts` TINYINT UNSIGNED NOT NULL DEFAULT 5,
+    `used_at`      DATETIME NULL,
+    `request_ip`   VARCHAR(45) NULL,
+    `created_at`   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_bb_otp_user_purpose` (`user_id`, `purpose`, `created_at`),
+    KEY `idx_bb_otp_expires` (`expires_at`),
+    KEY `idx_bb_otp_ip_created` (`request_ip`, `created_at`),
+    CONSTRAINT `fk_bb_otp_user`
+        FOREIGN KEY (`user_id`) REFERENCES `bb_users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `bb_rate_limits` (
+    `id`                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `action`            VARCHAR(60) NOT NULL,
+    `identifier_hash`   CHAR(64) NOT NULL,
+    `attempts`          INT UNSIGNED NOT NULL DEFAULT 0,
+    `window_started_at` DATETIME NOT NULL,
+    `expires_at`        DATETIME NOT NULL,
+    `updated_at`        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_bb_rate_limits_action_identifier` (`action`, `identifier_hash`),
+    KEY `idx_bb_rate_limits_expires` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `bb_bikes` (
@@ -106,6 +166,20 @@ CREATE TABLE `bb_bikes` (
     CONSTRAINT `chk_bb_bike_year` CHECK (`model_year` >= 1950),
     CONSTRAINT `chk_bb_bike_auction`
         CHECK (`listing_type` = 'fixed' OR (`starting_bid` IS NOT NULL AND `starting_bid` > 0 AND `auction_ends_at` IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `bb_bike_images` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `bike_id` BIGINT UNSIGNED NOT NULL,
+    `image_path` VARCHAR(500) NOT NULL,
+    `is_placeholder` TINYINT(1) NOT NULL DEFAULT 0,
+    `sort_order` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_bb_bike_image_path` (`bike_id`, `image_path`),
+    KEY `idx_bb_bike_images_order` (`bike_id`, `sort_order`, `id`),
+    CONSTRAINT `fk_bb_bike_images_bike`
+        FOREIGN KEY (`bike_id`) REFERENCES `bb_bikes` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `bb_bids` (
@@ -159,6 +233,11 @@ CREATE TABLE `bb_orders` (
     `advance_amount`    DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     `balance_due`       DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     `inspection_status` ENUM('pending','accepted','rejected') NOT NULL DEFAULT 'pending',
+    `arrival_status`    ENUM('pending','arrived') NOT NULL DEFAULT 'pending',
+    `arrived_at`        DATETIME NULL,
+    `escrow_status`     ENUM('pending','advance_held','balance_held','refund_pending','released','refunded') NOT NULL DEFAULT 'pending',
+    `released_at`       DATETIME NULL,
+    `receipt_number`    VARCHAR(40) NULL,
     `refund_status`     ENUM('not_required','pending','processing','refunded') NOT NULL DEFAULT 'not_required',
     `refund_due_at`     DATETIME NULL,
     `delivery_phone`    VARCHAR(30) NULL,
@@ -172,6 +251,7 @@ CREATE TABLE `bb_orders` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_bb_orders_number` (`order_number`),
     UNIQUE KEY `uq_bb_orders_winning_bid` (`winning_bid_id`),
+    UNIQUE KEY `uq_bb_orders_receipt` (`receipt_number`),
     KEY `idx_bb_orders_bike` (`bike_id`),
     KEY `idx_bb_orders_buyer` (`buyer_id`),
     KEY `idx_bb_orders_seller` (`seller_id`),
@@ -202,6 +282,17 @@ CREATE TABLE `bb_payments` (
     `gateway_reference` VARCHAR(120) NULL,
     `card_brand`       VARCHAR(30) NULL,
     `card_last4`       CHAR(4) NULL,
+    `balance_status`   ENUM('pending','submitted','paid','refunded') NOT NULL DEFAULT 'pending',
+    `balance_method`   VARCHAR(30) NULL,
+    `balance_gateway`  VARCHAR(40) NULL,
+    `balance_reference` VARCHAR(120) NULL,
+    `balance_paid_at`  DATETIME NULL,
+    `escrow_status`    ENUM('pending','advance_held','balance_held','refund_pending','released','refunded') NOT NULL DEFAULT 'pending',
+    `receipt_number`   VARCHAR(40) NULL,
+    `receipt_issued_at` DATETIME NULL,
+    `released_at`      DATETIME NULL,
+    `release_reference` VARCHAR(120) NULL,
+    `release_note`     VARCHAR(500) NULL,
     `refund_status`    ENUM('not_required','pending','processing','refunded') NOT NULL DEFAULT 'not_required',
     `refund_due_at`    DATETIME NULL,
     `refunded_amount`  DECIMAL(12,2) NOT NULL DEFAULT 0.00,
@@ -216,6 +307,66 @@ CREATE TABLE `bb_payments` (
     CONSTRAINT `fk_bb_payment_order`
         FOREIGN KEY (`order_id`) REFERENCES `bb_orders` (`id`) ON DELETE CASCADE,
     CONSTRAINT `chk_bb_payment_amount` CHECK (`amount` > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `bb_escrow_events` (
+    `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `order_id`   BIGINT UNSIGNED NOT NULL,
+    `payment_id` BIGINT UNSIGNED NULL,
+    `buyer_id`   BIGINT UNSIGNED NOT NULL,
+    `seller_id`  BIGINT UNSIGNED NOT NULL,
+    `event_type` ENUM('advance','balance','receipt','release','refund') NOT NULL,
+    `status`     ENUM('pending','confirmed','released','refunded','failed') NOT NULL DEFAULT 'confirmed',
+    `amount`     DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `method`     VARCHAR(40) NULL,
+    `reference`  VARCHAR(120) NULL,
+    `note`       VARCHAR(500) NULL,
+    `created_by` BIGINT UNSIGNED NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_bb_escrow_order` (`order_id`, `created_at`),
+    KEY `idx_bb_escrow_type` (`event_type`, `status`),
+    CONSTRAINT `fk_bb_escrow_order`
+        FOREIGN KEY (`order_id`) REFERENCES `bb_orders` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_bb_escrow_payment`
+        FOREIGN KEY (`payment_id`) REFERENCES `bb_payments` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_bb_escrow_buyer`
+        FOREIGN KEY (`buyer_id`) REFERENCES `bb_users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_bb_escrow_seller`
+        FOREIGN KEY (`seller_id`) REFERENCES `bb_users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_bb_escrow_creator`
+        FOREIGN KEY (`created_by`) REFERENCES `bb_users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `bb_delivery_quotes` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `buyer_id` BIGINT UNSIGNED NOT NULL,
+    `bike_id` BIGINT UNSIGNED NOT NULL,
+    `seller_id` BIGINT UNSIGNED NOT NULL,
+    `origin_city` VARCHAR(100) NOT NULL,
+    `destination_city` VARCHAR(100) NOT NULL,
+    `status` ENUM('requested','quoted','accepted','paid','cancelled') NOT NULL DEFAULT 'requested',
+    `fee` DECIMAL(12,2) NULL,
+    `carrier_name` VARCHAR(150) NULL,
+    `pickup_location` VARCHAR(255) NULL,
+    `quote_note` VARCHAR(500) NULL,
+    `order_id` BIGINT UNSIGNED NULL,
+    `quoted_at` DATETIME NULL,
+    `accepted_at` DATETIME NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_bb_delivery_quote_buyer_bike` (`buyer_id`, `bike_id`),
+    KEY `idx_bb_delivery_quote_status` (`status`, `created_at`),
+    KEY `idx_bb_delivery_quote_order` (`order_id`),
+    CONSTRAINT `fk_bb_delivery_quote_buyer`
+        FOREIGN KEY (`buyer_id`) REFERENCES `bb_users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_bb_delivery_quote_bike`
+        FOREIGN KEY (`bike_id`) REFERENCES `bb_bikes` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_bb_delivery_quote_seller`
+        FOREIGN KEY (`seller_id`) REFERENCES `bb_users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_bb_delivery_quote_order`
+        FOREIGN KEY (`order_id`) REFERENCES `bb_orders` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `bb_seller_agreements` (
@@ -297,15 +448,21 @@ CREATE TABLE `bb_reports` (
 CREATE TABLE `bb_payouts` (
     `id`             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     `seller_id`      BIGINT UNSIGNED NOT NULL,
+    `order_id`       BIGINT UNSIGNED NULL,
     `amount`         DECIMAL(12,2) NOT NULL,
+    `commission_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     `method`         ENUM('bank_transfer','jazzcash','easypaisa','cash','other') NOT NULL DEFAULT 'bank_transfer',
     `reference_code` VARCHAR(100) NULL,
+    `bank_name`      VARCHAR(150) NULL,
+    `bank_account_title` VARCHAR(150) NULL,
+    `bank_account_number` VARCHAR(64) NULL,
     `status`         ENUM('pending','paid','cancelled') NOT NULL DEFAULT 'pending',
     `note`           VARCHAR(500) NULL,
     `created_by`     BIGINT UNSIGNED NULL,
     `created_at`     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `paid_at`        DATETIME NULL,
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_bb_payout_order` (`order_id`),
     KEY `idx_bb_payouts_seller` (`seller_id`, `status`, `created_at`),
     CONSTRAINT `fk_bb_payouts_seller` FOREIGN KEY (`seller_id`) REFERENCES `bb_users` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_bb_payouts_admin` FOREIGN KEY (`created_by`) REFERENCES `bb_users` (`id`) ON DELETE SET NULL,
@@ -333,7 +490,7 @@ CREATE TABLE `bb_schema_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `bb_schema_meta` (`meta_key`, `meta_value`)
-VALUES ('schema_version', '2026_12_google_auth');
+VALUES ('schema_version', '2026_12_escrow_bank');
 
 INSERT INTO `bb_users`
     (`id`, `full_name`, `email`, `phone`, `cnic`, `business_name`, `business_address`, `city`,
@@ -351,6 +508,49 @@ VALUES
 (9, 'Danish Iqbal', 'danish.iqbal@bikebazaar.pk', '+92 308 9990011', NULL, NULL, NULL, 'Lahore', NULL, '$2y$10$mJI4DlnswSfgkPijEzzIq.Rw4SvvR03.gPZOSJ69gU6FcN39L7R76', 'buyer', 'active', 'unverified', NULL, NULL, 'normal', DATE_SUB(NOW(), INTERVAL 53 DAY)),
 (10, 'Hira Aslam', 'hira.aslam@bikebazaar.pk', '+92 309 1001122', NULL, NULL, NULL, 'Sialkot', NULL, '$2y$10$mJI4DlnswSfgkPijEzzIq.Rw4SvvR03.gPZOSJ69gU6FcN39L7R76', 'buyer', 'active', 'unverified', NULL, NULL, 'normal', DATE_SUB(NOW(), INTERVAL 50 DAY)),
 (11, 'Site Administrator', 'admin@bikebazaar.pk', '+92 300 1234567', NULL, 'Bike Bazaar', 'Rana Colony, Gujranwala', 'Gujranwala', NULL, '$2y$10$euxSHacCUOh2NFT0akwjF.4mzuWBb9MdPIZJKgpHNCDkQ.fDQ26Ue', 'admin', 'active', 'unverified', NULL, NULL, 'normal', DATE_SUB(NOW(), INTERVAL 47 DAY));
+
+UPDATE `bb_users` SET `email_verified_at` = `created_at` WHERE `email_verified_at` IS NULL;
+
+UPDATE `bb_users`
+SET `bank_name` = 'Meezan Bank',
+    `bank_account_title` = 'Ahmed Raza',
+    `bank_account_number` = 'PK36MEZN0001234567890123',
+    `bank_verification_status` = 'verified',
+    `bank_verified_at` = DATE_SUB(NOW(), INTERVAL 68 DAY),
+    `bank_verification_note` = 'Bank account title matches CNIC and business record.'
+WHERE `id` = 1;
+
+UPDATE `bb_users`
+SET `bank_name` = 'Bank Alfalah',
+    `bank_account_title` = 'Bilal Khan',
+    `bank_account_number` = 'PK17ALFH0009876543210987',
+    `bank_verification_status` = 'verified',
+    `bank_verified_at` = DATE_SUB(NOW(), INTERVAL 60 DAY),
+    `bank_verification_note` = 'Account verified against submitted bank statement.'
+WHERE `id` = 2;
+
+UPDATE `bb_users`
+SET `bank_name` = 'HBL',
+    `bank_account_title` = 'Usman Ali',
+    `bank_account_number` = 'PK11HABB0004443332221110',
+    `bank_verification_status` = 'pending'
+WHERE `id` = 3;
+
+UPDATE `bb_users`
+SET `bank_name` = 'MCB Bank',
+    `bank_account_title` = 'Faisal Mehmood',
+    `bank_account_number` = 'PK22MUCB0005556667778889',
+    `bank_verification_status` = 'verified',
+    `bank_verified_at` = DATE_SUB(NOW(), INTERVAL 46 DAY),
+    `bank_verification_note` = 'Verified against CNIC and bank statement.'
+WHERE `id` = 5;
+
+UPDATE `bb_users`
+SET `bank_name` = 'Bank Al Habib',
+    `bank_account_title` = 'Zain Abbas',
+    `bank_account_number` = 'PK77BAHL0001112223334445',
+    `bank_verification_status` = 'pending'
+WHERE `id` = 6;
 
 INSERT INTO `bb_seller_agreements`
     (`id`, `seller_id`, `title`, `terms`, `commission_rate`, `status`, `starts_at`, `ends_at`, `created_by`, `created_at`)
@@ -507,6 +707,43 @@ VALUES
  'bank_transfer', 1500.00, 14000.00, 0.00, 'accepted', 'not_required', NULL, DATE_SUB(NOW(), INTERVAL 2 DAY),
  51, DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_SUB(NOW(), INTERVAL 2 DAY));
 
+UPDATE `bb_orders`
+SET `arrival_status` = 'arrived',
+    `arrived_at` = `balance_paid_at`,
+    `escrow_status` = 'released',
+    `released_at` = `balance_paid_at`,
+    `receipt_number` = 'BBRCPT-DEMO-0001'
+WHERE `id` = 1;
+
+UPDATE `bb_orders`
+SET `arrival_status` = 'arrived',
+    `arrived_at` = `updated_at`,
+    `escrow_status` = 'refunded'
+WHERE `id` = 2;
+
+UPDATE `bb_orders`
+SET `arrival_status` = 'pending',
+    `escrow_status` = 'pending'
+WHERE `id` = 3;
+
+UPDATE `bb_orders`
+SET `arrival_status` = 'pending',
+    `escrow_status` = 'advance_held'
+WHERE `id` = 4;
+
+UPDATE `bb_orders`
+SET `arrival_status` = 'pending',
+    `escrow_status` = 'pending'
+WHERE `id` = 5;
+
+UPDATE `bb_orders`
+SET `arrival_status` = 'arrived',
+    `arrived_at` = `balance_paid_at`,
+    `escrow_status` = 'released',
+    `released_at` = `balance_paid_at`,
+    `receipt_number` = 'BBRCPT-DEMO-0006'
+WHERE `id` = 6;
+
 INSERT INTO `bb_payments`
     (`id`, `order_id`, `method`, `payment_option`, `amount`, `advance_amount`, `delivery_fee`,
      `balance_due`, `status`, `refund_status`, `refund_due_at`, `refunded_amount`, `refunded_at`,
@@ -524,6 +761,63 @@ VALUES
  'TXN-29B21462F8', NULL, DATE_SUB(NOW(), INTERVAL 1 DAY)),
 (6, 6, 'bank_transfer', 'bank_transfer', 15500.00, 14000.00, 1500.00, 0.00, 'paid', 'not_required', NULL, 0.00, NULL,
  'TXN-F248E0C4D1', DATE_SUB(NOW(), INTERVAL 2 DAY), DATE_SUB(NOW(), INTERVAL 3 DAY));
+
+UPDATE `bb_payments`
+SET `balance_status` = 'paid',
+    `balance_method` = 'bank_transfer',
+    `balance_reference` = 'BBAL-DEMO-0001',
+    `balance_paid_at` = `paid_at`,
+    `escrow_status` = 'released',
+    `receipt_number` = 'BBRCPT-DEMO-0001',
+    `receipt_issued_at` = `paid_at`,
+    `released_at` = `paid_at`
+WHERE `id` = 1;
+
+UPDATE `bb_payments`
+SET `balance_status` = 'refunded',
+    `escrow_status` = 'refunded',
+    `refund_status` = 'refunded',
+    `refunded_amount` = `advance_amount`,
+    `refunded_at` = `paid_at`
+WHERE `id` = 2;
+
+UPDATE `bb_payments`
+SET `balance_status` = 'pending',
+    `escrow_status` = 'pending'
+WHERE `id` = 3;
+
+UPDATE `bb_payments`
+SET `balance_status` = 'pending',
+    `escrow_status` = 'advance_held'
+WHERE `id` = 4;
+
+UPDATE `bb_payments`
+SET `balance_status` = 'pending',
+    `escrow_status` = 'pending'
+WHERE `id` = 5;
+
+UPDATE `bb_payments`
+SET `balance_status` = 'paid',
+    `balance_method` = 'bank_transfer',
+    `balance_reference` = 'BBAL-DEMO-0006',
+    `balance_paid_at` = `paid_at`,
+    `escrow_status` = 'released',
+    `receipt_number` = 'BBRCPT-DEMO-0006',
+    `receipt_issued_at` = `paid_at`,
+    `released_at` = `paid_at`
+WHERE `id` = 6;
+
+INSERT INTO `bb_escrow_events`
+    (`order_id`, `payment_id`, `buyer_id`, `seller_id`, `event_type`, `status`, `amount`,
+     `method`, `reference`, `note`, `created_by`, `created_at`)
+VALUES
+(1, 1, 7, 1, 'advance', 'confirmed', 11750.00, 'bank_transfer', 'TXN-B839858DA3', 'Advance payment held in escrow.', NULL, DATE_SUB(NOW(), INTERVAL 12 DAY)),
+(1, 1, 7, 1, 'balance', 'confirmed', 223250.00, 'bank_transfer', 'BBAL-DEMO-0001', 'Balance payment verified by admin.', 11, DATE_SUB(NOW(), INTERVAL 11 DAY)),
+(1, 1, 7, 1, 'release', 'released', 227950.00, 'bank_transfer', 'PAY-1001', 'Seller payout released after commission deduction.', 11, DATE_SUB(NOW(), INTERVAL 11 DAY)),
+(2, 2, 8, 1, 'refund', 'refunded', 14250.00, 'bank_transfer', 'REF-DEMO-0002', 'Advance refunded after inspection rejection.', 11, DATE_SUB(NOW(), INTERVAL 7 DAY)),
+(4, 4, 10, 1, 'advance', 'confirmed', 8400.00, 'bank_transfer', 'TXN-C591E9391A', 'Advance payment held in escrow.', NULL, DATE_SUB(NOW(), INTERVAL 3 DAY)),
+(6, 6, 8, 1, 'balance', 'confirmed', 266000.00, 'bank_transfer', 'BBAL-DEMO-0006', 'Balance payment verified by admin.', 11, DATE_SUB(NOW(), INTERVAL 2 DAY)),
+(6, 6, 8, 1, 'release', 'released', 271600.00, 'bank_transfer', 'PAY-1001', 'Seller payout released after commission deduction.', 11, DATE_SUB(NOW(), INTERVAL 2 DAY));
 
 INSERT INTO `bb_feedback`
     (`id`, `order_id`, `seller_id`, `reviewer_id`, `rating`, `comment`, `status`, `created_at`)
@@ -558,6 +852,12 @@ VALUES
 (1, 1, 100000.00, 'bank_transfer', 'PAY-1001', 'paid', 'Partial payout for completed sales.', 11, DATE_SUB(NOW(), INTERVAL 8 DAY), DATE_SUB(NOW(), INTERVAL 7 DAY)),
 (2, 6, 50000.00, 'jazzcash', 'PAY-1002', 'pending', 'Waiting for buyer payment confirmation.', 11, DATE_SUB(NOW(), INTERVAL 1 DAY), NULL);
 
+UPDATE `bb_payouts`
+SET `bank_name` = 'Meezan Bank',
+    `bank_account_title` = 'Ahmed Raza',
+    `bank_account_number` = 'PK36MEZN0001234567890123'
+WHERE `id` = 1;
+
 INSERT INTO `bb_admin_activity`
     (`admin_id`, `action`, `target_type`, `target_id`, `details`, `created_at`)
 VALUES
@@ -581,4 +881,5 @@ UNION ALL SELECT 'bb_notifications', COUNT(*) FROM bb_notifications
 UNION ALL SELECT 'bb_feedback', COUNT(*) FROM bb_feedback
 UNION ALL SELECT 'bb_reports', COUNT(*) FROM bb_reports
 UNION ALL SELECT 'bb_payouts', COUNT(*) FROM bb_payouts
+UNION ALL SELECT 'bb_escrow_events', COUNT(*) FROM bb_escrow_events
 UNION ALL SELECT 'bb_admin_activity', COUNT(*) FROM bb_admin_activity;

@@ -35,20 +35,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $statement = $pdo->prepare(
-                'SELECT title FROM bb_bikes WHERE id = :id AND seller_id = :seller_id LIMIT 1'
+                'SELECT title, status FROM bb_bikes WHERE id = :id AND seller_id = :seller_id LIMIT 1'
             );
             $statement->execute([
                 'id'        => $listingId,
                 'seller_id' => $userId,
             ]);
-            $title = $statement->fetchColumn();
+            $listing = $statement->fetch();
 
-            if ($title === false) {
+            if (!$listing) {
                 throw new RuntimeException('That listing does not belong to your account.');
             }
 
+            if (in_array((string) $listing['status'], ['reserved', 'sold', 'expired'], true)) {
+                throw new RuntimeException('This listing is locked by an order or auction result and cannot be changed here.');
+            }
+
+            $activeOrders = $pdo->prepare(
+                "SELECT COUNT(*) FROM bb_orders
+                 WHERE bike_id = :bike_id AND status IN ('pending', 'confirmed')"
+            );
+            $activeOrders->execute(['bike_id' => $listingId]);
+
+            if ((int) $activeOrders->fetchColumn() > 0) {
+                throw new RuntimeException('This listing has an active escrow order and cannot be changed until the order closes.');
+            }
+
             $update = $pdo->prepare(
-                'UPDATE bb_bikes SET status = :status WHERE id = :id AND seller_id = :seller_id'
+                'UPDATE bb_bikes SET status = :status WHERE id = :id AND seller_id = :seller_id AND status IN (\'available\', \'paused\')'
             );
             $update->execute([
                 'status'    => $status,
@@ -56,7 +70,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'seller_id' => $userId,
             ]);
 
-            flash('“' . $title . '” is now ' . strtolower(humanize($status)) . '.');
+            if ($update->rowCount() !== 1) {
+                throw new RuntimeException('That listing status changed. Refresh the page and try again.');
+            }
+
+            flash('“' . $listing['title'] . '” is now ' . strtolower(humanize($status)) . '.');
         } elseif ($action === 'listing_delete') {
             $listingId = (int) ($_POST['listing_id'] ?? 0);
 
@@ -100,107 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             flash('Listing “' . $listing['title'] . '” was deleted.');
         } elseif ($action === 'order_update') {
-            $orderId = (int) ($_POST['order_id'] ?? 0);
-            $orderStatus = (string) ($_POST['order_status'] ?? '');
-            $paymentStatus = (string) ($_POST['payment_status'] ?? '');
-
-            if (
-                $orderId < 1
-                || !in_array($orderStatus, ['pending', 'confirmed', 'completed', 'cancelled'], true)
-                || !in_array($paymentStatus, ['pending', 'paid'], true)
-            ) {
-                throw new RuntimeException('Choose a valid order and payment status.');
-            }
-
-            $pdo->beginTransaction();
-
-            $statement = $pdo->prepare(
-                'SELECT o.*, b.title, b.status AS bike_status, p.method AS payment_method
-                 FROM bb_orders o
-                 INNER JOIN bb_bikes b ON b.id = o.bike_id
-                 LEFT JOIN bb_payments p ON p.order_id = o.id
-                 WHERE o.id = :id AND o.seller_id = :seller_id
-                 FOR UPDATE'
-            );
-            $statement->execute([
-                'id'        => $orderId,
-                'seller_id' => $userId,
-            ]);
-            $order = $statement->fetch();
-
-            if (!$order) {
-                throw new RuntimeException('That order could not be found in your sales.');
-            }
-
-            $commission = [
-                'rate'     => (float) $order['commission_rate'],
-                'commission' => (float) $order['commission_amount'],
-                'payout'   => (float) $order['seller_payout'],
-            ];
-
-            if ((float) $order['commission_amount'] <= 0) {
-                $money = commission_context($userId, (float) $order['amount']);
-                $commission = [
-                    'rate'       => $money['rate'],
-                    'commission' => $money['commission'],
-                    'payout'     => $money['payout'],
-                ];
-            }
-
-            $updateOrder = $pdo->prepare(
-                'UPDATE bb_orders
-                 SET status = :status,
-                     commission_rate = :commission_rate,
-                     commission_amount = :commission_amount,
-                     seller_payout = :seller_payout
-                 WHERE id = :id'
-            );
-            $updateOrder->execute([
-                'status'            => $orderStatus,
-                'commission_rate'   => $commission['rate'],
-                'commission_amount' => $commission['commission'],
-                'seller_payout'     => $commission['payout'],
-                'id'                => $orderId,
-            ]);
-
-            $bikeStatus = match ($orderStatus) {
-                'completed' => 'sold',
-                'cancelled' => $order['source'] === 'auction' ? 'expired' : 'available',
-                default     => 'reserved',
-            };
-
-            $updateBike = $pdo->prepare('UPDATE bb_bikes SET status = :status WHERE id = :id');
-            $updateBike->execute([
-                'status' => $bikeStatus,
-                'id'     => (int) $order['bike_id'],
-            ]);
-
-            $paidAt = $paymentStatus === 'paid' ? date('Y-m-d H:i:s') : null;
-            $payment = $pdo->prepare(
-                "INSERT INTO bb_payments (order_id, method, amount, status, paid_at)
-                 VALUES (:order_id, :method, :amount, :status, :paid_at)
-                 ON DUPLICATE KEY UPDATE status = VALUES(status), paid_at = VALUES(paid_at)"
-            );
-            $payment->execute([
-                'order_id' => $orderId,
-                'method'   => (string) ($order['payment_method'] ?: 'cash_on_delivery'),
-                'amount'   => (float) $order['amount'],
-                'status'   => $paymentStatus,
-                'paid_at'  => $paidAt,
-            ]);
-
-            $pdo->commit();
-
-            notify_user(
-                (int) $order['buyer_id'],
-                'Order ' . humanize($orderStatus),
-                'Your order ' . $order['order_number'] . ' for “' . $order['title'] . '” is now '
-                    . humanize($orderStatus) . '. Payment status: ' . humanize($paymentStatus) . '.',
-                $orderStatus === 'cancelled' ? 'warning' : 'success',
-                'orders.php'
-            );
-
-            flash('Order ' . $order['order_number'] . ' updated. The buyer has been notified.');
+            throw new RuntimeException('Order status, payment confirmation, balance verification, and escrow release are controlled by the admin escrow workflow.');
         } elseif ($action === 'notification_read') {
             mark_notification_read((int) ($_POST['notification_id'] ?? 0), $userId);
             redirect('notifications.php');
@@ -247,11 +165,25 @@ $listingStats = $counts->fetch() ?: [];
 $ordersStatement = $pdo->prepare(
     "SELECT o.*, b.title, b.image_path, b.listing_type,
             buyer.full_name AS buyer_name, buyer.email AS buyer_email,
-            p.method AS payment_method, p.status AS payment_status
+            b.city AS origin_city,
+            q.carrier_name, q.pickup_location,
+            p.id AS payment_id,
+            p.method AS payment_method,
+            p.status AS payment_status,
+            p.balance_status AS payment_balance_status,
+            p.balance_method AS payment_balance_method,
+            p.balance_reference AS payment_balance_reference,
+            p.balance_paid_at AS payment_balance_paid_at,
+            p.escrow_status AS payment_escrow_status,
+            p.receipt_number AS payment_receipt_number,
+            p.receipt_issued_at AS payment_receipt_issued_at,
+            p.released_at AS payment_released_at,
+            p.release_reference AS payment_release_reference
      FROM bb_orders o
      INNER JOIN bb_bikes b ON b.id = o.bike_id
      INNER JOIN bb_users buyer ON buyer.id = o.buyer_id
      LEFT JOIN bb_payments p ON p.order_id = o.id
+     LEFT JOIN bb_delivery_quotes q ON q.order_id = o.id
      WHERE o.seller_id = :seller_id
      ORDER BY o.created_at DESC"
 );
@@ -377,6 +309,15 @@ require VIEW_PATH . '/header.php';
                             <p class="mb-0">Add your CNIC, business name, and address so the admin team can verify you. Verified sellers get a badge and more buyer trust.</p>
                         </div>
                         <a class="btn btn-dark text-nowrap" href="seller-profile.php">Complete verification</a>
+                    </div>
+                <?php endif; ?>
+                <?php if (!seller_bank_ready($user)): ?>
+                    <div class="alert alert-warning d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+                        <div>
+                            <strong><i class="bi bi-bank me-1"></i>Seller bank account not verified.</strong>
+                            <p class="mb-0">Add your bank name, account title, and account/IBAN so escrow payouts can be released after a sale.</p>
+                        </div>
+                        <a class="btn btn-dark text-nowrap" href="seller-profile.php">Add bank details</a>
                     </div>
                 <?php endif; ?>
 
@@ -550,7 +491,7 @@ require VIEW_PATH . '/header.php';
                 <?php elseif ($tab === 'listings'): ?>
                     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-3">
                         <p class="text-secondary mb-0">Pause, resume, edit, or remove your listings. Buyers only see available bikes.</p>
-                        <a class="btn btn-danger" href="sell.php"><i class="bi bi-plus-lg me-1"></i>New listing</a>
+                        <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-dark" href="dashboard/export?kind=seller_listings&amp;format=csv"><i class="bi bi-download me-1"></i>Download CSV</a><a class="btn btn-outline-dark" target="_blank" rel="noopener" href="dashboard/export?kind=seller_listings&amp;format=print"><i class="bi bi-printer me-1"></i>Print</a><a class="btn btn-danger" href="sell.php"><i class="bi bi-plus-lg me-1"></i>New listing</a></div>
                     </div>
 
                     <div class="card bb-card border-0">
@@ -627,26 +568,43 @@ require VIEW_PATH . '/header.php';
                     </div>
 
                 <?php elseif ($tab === 'orders'): ?>
+                    <div class="d-flex justify-content-end gap-2 mb-3"><a class="btn btn-sm btn-outline-dark" href="dashboard/export?kind=seller_orders&amp;format=csv"><i class="bi bi-download me-1"></i>Download orders</a><a class="btn btn-sm btn-outline-dark" target="_blank" rel="noopener" href="dashboard/export?kind=seller_orders&amp;format=print"><i class="bi bi-printer me-1"></i>Print</a></div>
                     <div class="alert alert-info">
-                        <i class="bi bi-info-circle me-1"></i>
-                        You manage the handover. Confirming reserves the bike, completing marks it sold, and cancelling returns a fixed-price bike to the marketplace.
+                        <i class="bi bi-shield-check me-1"></i>
+                        Escrow manages every order: the buyer pays the advance, the admin team marks arrival at the carrier office, the buyer inspects and pays the remaining balance into escrow, and the admin releases your net payout after deducting commission. Order, payment, and payout statuses are read-only here.
                     </div>
+
+                    <?php if (!seller_bank_ready($user)): ?>
+                        <div class="alert alert-warning">
+                            <strong><i class="bi bi-bank me-1"></i>Add and verify your bank account to receive payouts.</strong>
+                            <p class="small mb-2">Escrow funds can only be released once your bank name, account title, and account number are complete and verified by the admin team.</p>
+                            <a class="btn btn-sm btn-dark" href="seller-profile.php">Update bank details</a>
+                        </div>
+                    <?php endif; ?>
 
                     <div class="card bb-card border-0">
                         <div class="table-responsive">
                             <table class="table align-middle mb-0">
                                 <thead>
-                                    <tr><th>Order</th><th>Buyer</th><th>Amount</th><th>Commission</th><th>Status & payment</th></tr>
+                                    <tr><th>Order</th><th>Buyer</th><th>Amount</th><th>Escrow progress</th><th>Payment &amp; payout</th></tr>
                                 </thead>
                                 <tbody>
                                     <?php if (!$orders): ?>
                                         <tr><td colspan="5" class="text-center py-5 text-secondary">No orders yet.</td></tr>
                                     <?php endif; ?>
                                     <?php foreach ($orders as $order): ?>
+                                        <?php
+                                        $sellerReceipt = trim((string) ($order['receipt_number'] ?? $order['payment_receipt_number'] ?? ''));
+                                        $sellerBalanceStatus = (string) ($order['payment_balance_status'] ?? 'pending');
+                                        $sellerEscrowStatus = (string) ($order['escrow_status'] ?? 'pending');
+                                        ?>
                                         <tr>
                                             <td>
                                                 <a class="fw-semibold text-dark text-decoration-none" href="bike.php?id=<?= (int) $order['bike_id'] ?>"><?= e($order['title']) ?></a>
                                                 <div class="small text-secondary"><?= e($order['order_number']) ?> · <?= e($order['source'] === 'auction' ? 'Auction win' : 'Direct purchase') ?></div>
+                                                <?php if (!empty($order['carrier_name'])): ?>
+                                                    <div class="small text-secondary"><i class="bi bi-truck me-1" aria-hidden="true"></i><?= e($order['origin_city']) ?> → <?= e($order['delivery_city']) ?> · Carrier: <?= e($order['carrier_name']) ?> · Collect at <?= e($order['pickup_location']) ?></div>
+                                                <?php endif; ?>
                                             </td>
                                             <td>
                                                 <div><?= e($order['buyer_name']) ?></div>
@@ -654,37 +612,41 @@ require VIEW_PATH . '/header.php';
                                             </td>
                                             <td>
                                                 <div><?= e(format_price($order['amount'])) ?></div>
-                                                <div class="small text-secondary">Net <?= e(format_price($order['seller_payout'])) ?></div>
+                                                <div class="small text-secondary">Net payout <?= e(format_price($order['seller_payout'])) ?></div>
+                                                <div class="small text-secondary">Commission <?= e(format_price($order['commission_amount'])) ?> (<?= e(format_percent((float) $order['commission_rate'])) ?>)</div>
                                             </td>
                                             <td>
-                                                <div><?= e(format_price($order['commission_amount'])) ?></div>
-                                                <div class="small text-secondary"><?= e(format_percent((float) $order['commission_rate'])) ?> rate</div>
+                                                <div class="d-flex flex-wrap gap-1 mb-1">
+                                                    <?= status_badge($order['status']) ?>
+                                                    <?= status_badge($order['arrival_status'] ?? 'pending', ($order['arrival_status'] ?? 'pending') === 'arrived' ? 'Arrived at carrier' : 'Awaiting arrival') ?>
+                                                    <?= status_badge($order['inspection_status'], $order['inspection_status'] === 'pending' ? 'Not inspected' : 'Inspection ' . humanize($order['inspection_status'])) ?>
+                                                    <?= status_badge($sellerEscrowStatus, 'Escrow ' . humanize($sellerEscrowStatus)) ?>
+                                                </div>
+                                                <div class="small text-secondary">
+                                                    Advance <?= e(format_price($order['advance_amount'])) ?> · Balance <?= e(format_price($order['balance_due'])) ?> (<?= e(humanize($sellerBalanceStatus)) ?>)
+                                                </div>
+                                                <?php if (!empty($order['refund_status']) && $order['refund_status'] !== 'not_required'): ?>
+                                                    <div class="small text-warning-emphasis">Refund: <?= e(humanize($order['refund_status'])) ?></div>
+                                                <?php endif; ?>
                                             </td>
                                             <td>
-                                                <form method="post" action="seller.php" class="row g-2 align-items-center">
-                                                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
-                                                    <input type="hidden" name="action" value="order_update">
-                                                    <input type="hidden" name="order_id" value="<?= (int) $order['id'] ?>">
-                                                    <input type="hidden" name="return_tab" value="orders">
-                                                    <div class="col-6 col-xxl-4">
-                                                        <label class="visually-hidden" for="order-status-<?= (int) $order['id'] ?>">Order status</label>
-                                                        <select class="form-select form-select-sm" id="order-status-<?= (int) $order['id'] ?>" name="order_status">
-                                                            <?php foreach (['pending', 'confirmed', 'completed', 'cancelled'] as $status): ?>
-                                                                <option value="<?= e($status) ?>" <?= $order['status'] === $status ? 'selected' : '' ?>><?= e(humanize($status)) ?></option>
-                                                            <?php endforeach; ?>
-                                                        </select>
-                                                    </div>
-                                                    <div class="col-6 col-xxl-4">
-                                                        <label class="visually-hidden" for="payment-status-<?= (int) $order['id'] ?>">Payment status</label>
-                                                        <select class="form-select form-select-sm" id="payment-status-<?= (int) $order['id'] ?>" name="payment_status">
-                                                            <option value="pending" <?= ($order['payment_status'] ?? 'pending') === 'pending' ? 'selected' : '' ?>>Payment pending</option>
-                                                            <option value="paid" <?= ($order['payment_status'] ?? '') === 'paid' ? 'selected' : '' ?>>Payment paid</option>
-                                                        </select>
-                                                    </div>
-                                                    <div class="col-12 col-xxl-4">
-                                                        <button class="btn btn-sm btn-dark w-100" type="submit">Update</button>
-                                                    </div>
-                                                </form>
+                                                <div class="small">
+                                                    Advance: <?= e(($order['payment_method'] ?? '') === 'card' ? 'Bank card' : humanize($order['payment_method'] ?? '—')) ?>
+                                                    <?= status_badge($order['payment_status'] ?? 'pending', humanize($order['payment_status'] ?? 'pending')) ?>
+                                                </div>
+                                                <div class="small text-secondary">
+                                                    Balance: <?= e($sellerBalanceStatus === 'pending' ? 'awaiting buyer' : humanize($sellerBalanceStatus)) ?>
+                                                    <?php if (!empty($order['payment_balance_method'])): ?> via <?= e(humanize($order['payment_balance_method'])) ?><?php endif; ?>
+                                                    <?php if (!empty($order['payment_balance_reference'])): ?> · Ref <span class="font-monospace"><?= e($order['payment_balance_reference']) ?></span><?php endif; ?>
+                                                </div>
+                                                <?php if ($sellerReceipt !== ''): ?>
+                                                    <div class="small text-secondary">Buyer receipt: <strong><?= e($sellerReceipt) ?></strong></div>
+                                                <?php endif; ?>
+                                                <?php if (!empty($order['release_reference'])): ?>
+                                                    <div class="small text-success">Payout released <?= !empty($order['released_at']) ? e(format_datetime($order['released_at'])) : '' ?> · Ref <span class="font-monospace"><?= e($order['release_reference']) ?></span></div>
+                                                <?php elseif ($sellerEscrowStatus === 'balance_held'): ?>
+                                                    <div class="small text-warning-emphasis">Balance held in escrow; admin is preparing your payout.</div>
+                                                <?php endif; ?>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -694,6 +656,7 @@ require VIEW_PATH . '/header.php';
                     </div>
 
                 <?php elseif ($tab === 'finance'): ?>
+                    <div class="d-flex justify-content-end gap-2 mb-3"><a class="btn btn-sm btn-outline-dark" href="dashboard/export?kind=seller_finance&amp;format=csv"><i class="bi bi-download me-1"></i>Download finance CSV</a><a class="btn btn-sm btn-outline-dark" target="_blank" rel="noopener" href="dashboard/export?kind=seller_finance&amp;format=print"><i class="bi bi-printer me-1"></i>Print report</a></div>
                     <div class="row g-3 mb-4">
                         <div class="col-6 col-xl-3">
                             <div class="card bb-stat-card border-0 h-100"><div class="card-body">
@@ -813,6 +776,7 @@ require VIEW_PATH . '/header.php';
                     </div>
 
                 <?php elseif ($tab === 'feedback'): ?>
+                    <div class="d-flex justify-content-end gap-2 mb-3"><a class="btn btn-sm btn-outline-dark" href="dashboard/export?kind=seller_feedback&amp;format=csv"><i class="bi bi-download me-1"></i>Download feedback CSV</a><a class="btn btn-sm btn-outline-dark" target="_blank" rel="noopener" href="dashboard/export?kind=seller_feedback&amp;format=print"><i class="bi bi-printer me-1"></i>Print</a></div>
                     <div class="row g-4">
                         <div class="col-lg-4">
                             <div class="card bb-card border-0">
@@ -880,6 +844,14 @@ require VIEW_PATH . '/header.php';
                                         <dd class="col-sm-8"><?= e($user['city'] ?: 'Not provided') ?></dd>
                                         <dt class="col-sm-4 text-secondary fw-normal">About</dt>
                                         <dd class="col-sm-8"><?= $user['seller_bio'] ? nl2br(e($user['seller_bio'])) : 'Not provided' ?></dd>
+                                        <dt class="col-sm-4 text-secondary fw-normal">Bank verification</dt>
+                                        <dd class="col-sm-8"><?= status_badge($user['bank_verification_status'] ?? 'unverified', bank_verification_label($user['bank_verification_status'] ?? 'unverified')) ?></dd>
+                                        <dt class="col-sm-4 text-secondary fw-normal">Bank</dt>
+                                        <dd class="col-sm-8"><?= e($user['bank_name'] ?: 'Not provided') ?></dd>
+                                        <dt class="col-sm-4 text-secondary fw-normal">Account title</dt>
+                                        <dd class="col-sm-8"><?= e($user['bank_account_title'] ?: 'Not provided') ?></dd>
+                                        <dt class="col-sm-4 text-secondary fw-normal">Account / IBAN</dt>
+                                        <dd class="col-sm-8 font-monospace"><?= e(mask_bank_account($user['bank_account_number'] ?? '')) ?></dd>
                                     </dl>
                                     <a class="btn btn-dark mt-3" href="seller-profile.php">Edit profile & verification</a>
                                 </div>
@@ -891,7 +863,10 @@ require VIEW_PATH . '/header.php';
                                     <p class="mb-2">Verification: <?= verification_badge($user['verification_status']) ?></p>
                                     <p class="mb-2">Trust status: <?= trust_badge($user['trust_status']) ?></p>
                                     <?php if (!empty($user['verification_note'])): ?>
-                                        <div class="alert alert-info mb-0"><strong>Admin note:</strong> <?= nl2br(e($user['verification_note'])) ?></div>
+                                        <div class="alert alert-info"><strong>Admin note:</strong> <?= nl2br(e($user['verification_note'])) ?></div>
+                                    <?php endif; ?>
+                                    <?php if (!empty($user['bank_verification_note'])): ?>
+                                        <div class="alert alert-secondary mb-0"><strong>Bank review note:</strong> <?= nl2br(e($user['bank_verification_note'])) ?></div>
                                     <?php endif; ?>
                                 </div>
                             </div>

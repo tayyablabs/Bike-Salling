@@ -6,7 +6,6 @@ require_once __DIR__ . '/app/bootstrap.php';
 
 $contact = config('contact', []);
 $refundDays = payment_refund_days();
-$deliveryFee = payment_delivery_fee();
 $advanceRate = (float) config('marketplace.advance_rate', 5);
 $advanceMin = (float) config('marketplace.advance_min', 2000);
 $commissionRate = (float) config('marketplace.commission_rate', 3);
@@ -75,27 +74,27 @@ require VIEW_PATH . '/header.php';
 
                             <h2>5. Inspection-first purchase and payment</h2>
                             <p>
-                                Fixed-price purchases use inspection-first delivery. The amounts below are the current
-                                defaults and are shown again at checkout before you pay.
+                                Fixed-price purchases use inspection-first, city-to-city transport. The carrier fee is
+                                quoted for the seller city and buyer destination city and must be accepted before payment.
+                                Buyers collect bikes from the named transport-company office; home delivery is not included.
                             </p>
                             <ul>
                                 <li><strong>Refundable advance:</strong> <?= e(rtrim(rtrim(number_format($advanceRate, 2, '.', ''), '0'), '.')) ?>% of the bike price, with a minimum of <?= e(format_price($advanceMin)) ?>, capped at the bike price. This reserves the bike.</li>
-                                <li><strong>Delivery and inspection fee:</strong> <?= e(format_price($deliveryFee)) ?> per order. This fee is non-refundable once the bike is dispatched.</li>
+                                <li><strong>Transport fee:</strong> route-specific carrier quote shown and accepted at checkout. It is handled under the carrier terms and is not refundable by the marketplace after dispatch.</li>
                                 <li><strong>Balance:</strong> the bike price minus the advance. The balance is paid only after you inspect and accept the bike at handover.</li>
                             </ul>
                             <p>
-                                You may pay the advance by bank card or by manual bank transfer. Card payments are
-                                processed in demo mode in this build; a live payment provider will replace it before
-                                real money is taken. Bank transfers are confirmed by an administrator, and the bike is
-                                held once the transfer is verified.
+                                You may pay the advance by bank card or by manual bank transfer. Card payments use Safepay-hosted checkout when merchant credentials are configured.
+                                Otherwise card checkout stays unavailable unless local demo mode is explicitly enabled.
+                                Bank transfers are confirmed by an administrator, and the bike is held once the transfer is verified.
                             </p>
 
                             <h2>6. Inspection, acceptance, and decline</h2>
                             <ul>
-                                <li>At delivery you may inspect the bike, its documents, chassis and engine numbers, and its condition.</li>
+                                <li>Collect the bike at the transport-company office shown in your order, then inspect the bike, its documents, chassis and engine numbers, and its condition.</li>
                                 <li>If you accept, you pay the remaining balance at handover and the order is completed.</li>
-                                <li>If you decline, you return the bike at the delivery point, pay only the delivery fee from your online payment, and the advance is refunded to your original payment method within <?= e((string) $refundDays) ?> business days.</li>
-                                <li>The delivery fee is retained to cover dispatch, inspection, and return costs. It is not adjusted against the bike price.</li>
+                                <li>If you decline, follow the carrier's return process; the advance refund is recorded for processing, with a target of <?= e((string) $refundDays) ?> business days.</li>
+                                <li>The carrier fee is not adjusted against the bike price. Refunds of that fee are subject to the carrier terms and dispatch status.</li>
                                 <li>Inspection decisions must be recorded through your orders page so that the refund and seller payout can be processed correctly.</li>
                             </ul>
                             <p>
@@ -115,7 +114,7 @@ require VIEW_PATH . '/header.php';
                             <ul>
                                 <li>You may ask to cancel before dispatch. If the bike has not been dispatched, the advance is refunded and the delivery fee may be waived.</li>
                                 <li>After dispatch, the inspection and decline rules above apply.</li>
-                                <li>Refunds are sent to the original payment method. Bank timing can add a few business days beyond our stated period.</li>
+                                <li>Approved refunds are sent to the original payment method. Bank timing can add a few business days beyond our stated period.</li>
                                 <li>We may refuse a refund where there is evidence of fraud, misuse, or a false claim about the bike.</li>
                             </ul>
 

@@ -17,24 +17,26 @@ $acceptedTerms = false;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
-    $name = trim((string) ($_POST['full_name'] ?? ''));
+    $name = normalize_single_line((string) ($_POST['full_name'] ?? ''));
     $email = strtolower(trim((string) ($_POST['email'] ?? '')));
-    $phone = trim((string) ($_POST['phone'] ?? ''));
+    $phone = normalize_phone((string) ($_POST['phone'] ?? ''));
     $password = (string) ($_POST['password'] ?? '');
     $confirmPassword = (string) ($_POST['password_confirm'] ?? '');
     $role = (string) ($_POST['role'] ?? 'both');
     $acceptedTerms = isset($_POST['accept_terms']);
+    $signupLimit = rate_limit_consume('signup_ip', client_ip(), 10, 3600);
 
-    if ($name === '' || mb_strlen($name) > 120) {
-        $error = 'Enter a name up to 120 characters.';
-    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $error = 'Enter a valid email address.';
-    } elseif (mb_strlen($email) > 190) {
-        $error = 'That email address is too long.';
-    } elseif ($phone !== '' && mb_strlen($phone) > 30) {
-        $error = 'Enter a phone number up to 30 characters.';
-    } elseif (strlen($password) < 8) {
-        $error = 'Password must be at least 8 characters.';
+    if (!$signupLimit['allowed']) {
+        $error = 'Too many signup attempts from this connection. Please try again in '
+            . duration_label((int) $signupLimit['retry_after']) . '.';
+    } elseif (!valid_person_name($name, 2, 120)) {
+        $error = 'Enter a valid name (letters, spaces, hyphens, and apostrophes only, up to 120 characters).';
+    } elseif (!valid_email_address($email)) {
+        $error = 'Enter a valid email address up to 190 characters.';
+    } elseif (!valid_phone_number($phone)) {
+        $error = 'Enter a valid phone number (7–15 digits), or leave it blank.';
+    } elseif (($passwordPolicyError = password_policy_error($password)) !== null) {
+        $error = $passwordPolicyError;
     } elseif (!hash_equals($password, $confirmPassword)) {
         $error = 'The two passwords do not match.';
     } elseif (!in_array($role, ['buyer', 'seller', 'both'], true)) {
@@ -55,8 +57,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'role'          => $role,
             ]);
 
-            flash('Account created. Log in to start using the marketplace.');
-            redirect('login.php');
+            $userId = (int) $pdo->lastInsertId();
+            $emailSent = false;
+
+            try {
+                $emailSent = send_verification_email($userId, $email, $name);
+            } catch (Throwable $exception) {
+                error_log('Verification email failed: ' . $exception->getMessage());
+            }
+
+            if ($emailSent) {
+                $ttlMinutes = (int) ceil(otp_ttl_seconds() / 60);
+                if (mail_is_local_log_driver()) {
+                    flash('Account created. Email is in local development log mode and was not delivered. Configure SMTP to send it, or inspect storage/mail.log for the code and verification link. The code expires in ' . $ttlMinutes . ' minutes.', 'info');
+                } else {
+                    flash('Account created. We sent a 6-digit verification code and verification link to ' . $email . '. Enter the code on the next page to activate your account. The code expires in ' . $ttlMinutes . ' minutes.');
+                }
+            } else {
+                flash('Account created, but we could not send the verification email. Use the resend option on the next page or contact support.', 'error');
+            }
+
+            auth_email_lock('email_verification', $email);
+            redirect('verify-email.php?email=' . rawurlencode($email));
         } catch (PDOException $exception) {
             if ($exception->getCode() === '23000') {
                 $error = 'That email is already registered.';
@@ -80,7 +102,7 @@ require VIEW_PATH . '/header.php';
                 <div class="card bb-card bb-auth-card border-0">
                     <div class="card-body p-4 p-lg-5">
                         <a class="d-inline-flex align-items-center text-decoration-none mb-4 bb-auth-logo" href="index.php" aria-label="Marketplace home">
-                            <span class="bb-logo-wrap"><img src="assets/images/logo.png" alt="" width="165" height="65" class="bb-logo"></span>
+                            <span class="bb-logo-wrap"><img src="<?= e(asset_url('assets/images/logo.png')) ?>" alt="" width="165" height="65" class="bb-logo"></span>
                         </a>
 
                         <span class="bb-eyebrow text-danger">JOIN THE MARKETPLACE</span>
@@ -146,6 +168,7 @@ require VIEW_PATH . '/header.php';
                                         id="signup-password"
                                         name="password"
                                         minlength="8"
+                                        maxlength="72"
                                         autocomplete="new-password"
                                         required
                                     >
@@ -153,7 +176,7 @@ require VIEW_PATH . '/header.php';
                                         <i class="bi bi-eye"></i>
                                     </button>
                                 </div>
-                                <div class="form-text">Use at least 8 characters. A mix of letters, numbers, and symbols is stronger.</div>
+                                <div class="form-text">Use 8–72 characters with a mix of letters, numbers, and symbols. We will email a 6-digit verification code.</div>
                                 <div class="bb-password-strength" data-password-strength="#signup-password"></div>
                             </div>
 
@@ -166,6 +189,7 @@ require VIEW_PATH . '/header.php';
                                         id="signup-password-confirm"
                                         name="password_confirm"
                                         minlength="8"
+                                        maxlength="72"
                                         autocomplete="new-password"
                                         data-match-password="#signup-password"
                                         required
@@ -208,9 +232,12 @@ require VIEW_PATH . '/header.php';
                                 </button>
                             </form>
                         <?php else: ?>
-                            <button class="btn btn-outline-secondary w-100" type="button" disabled title="Google OAuth credentials are not configured">
-                                <i class="bi bi-google me-2"></i>Google sign-in is not configured
+                            <button class="btn btn-outline-secondary w-100" type="button" disabled aria-describedby="google-signup-unavailable">
+                                <i class="bi bi-google me-2"></i>Sign up with Google
                             </button>
+                            <p class="form-text text-center mt-2 mb-0" id="google-signup-unavailable">
+                                Google sign-in is not configured on this server yet.
+                            </p>
                         <?php endif; ?>
 
                         <p class="text-center text-secondary small mt-4 mb-0">

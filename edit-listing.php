@@ -22,6 +22,19 @@ if (!$listing) {
     redirect('seller.php?tab=listings');
 }
 
+if (in_array((string) $listing['status'], ['reserved', 'sold', 'expired'], true)) {
+    flash('This listing is locked by an order or auction result and can no longer be edited.', 'error');
+    redirect('seller.php?tab=listings');
+}
+
+$galleryStatement = $pdo->prepare(
+    'SELECT id, image_path FROM bb_bike_images
+     WHERE bike_id = :bike_id
+     ORDER BY sort_order, id'
+);
+$galleryStatement->execute(['bike_id' => $listingId]);
+$galleryImages = $galleryStatement->fetchAll();
+
 $bidCountStatement = $pdo->prepare('SELECT COUNT(*) FROM bb_bids WHERE bike_id = :bike_id');
 $bidCountStatement->execute(['bike_id' => $listingId]);
 $bidCount = (int) $bidCountStatement->fetchColumn();
@@ -48,12 +61,40 @@ $form = [
 ];
 
 $error = '';
+$selectedRemoveIds = [];
+$galleryImagesToRemove = [];
+$maximumAdditionalPhotos = max(
+    0,
+    8 - ((trim((string) ($listing['image_path'] ?? '')) !== '' ? 1 : 0) + count($galleryImages))
+);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
+    $submittedRemoveIds = $_POST['remove_gallery_images'] ?? [];
+    if (is_array($submittedRemoveIds)) {
+        $selectedRemoveIds = array_values(array_unique(array_filter(
+            array_map('intval', $submittedRemoveIds),
+            static fn (int $id): bool => $id > 0
+        )));
+    }
+    $galleryImagesToRemove = array_values(array_filter(
+        $galleryImages,
+        static fn (array $image): bool => in_array((int) $image['id'], $selectedRemoveIds, true)
+    ));
+    $selectedRemoveIds = array_map(
+        static fn (array $image): int => (int) $image['id'],
+        $galleryImagesToRemove
+    );
+    $currentPhotoCount = (trim((string) ($listing['image_path'] ?? '')) !== '' ? 1 : 0)
+        + count($galleryImages);
+    $maximumAdditionalPhotos = max(0, 8 - $currentPhotoCount + count($galleryImagesToRemove));
 
     foreach (array_keys($form) as $field) {
         $form[$field] = trim((string) ($_POST[$field] ?? $form[$field]));
+    }
+
+    foreach (['title', 'brand', 'model', 'city', 'area'] as $singleLineField) {
+        $form[$singleLineField] = normalize_single_line($form[$singleLineField]);
     }
 
     $listingType = (string) $listing['listing_type'];
@@ -82,12 +123,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($error === '') {
         $currentYear = (int) date('Y');
 
-        if ($form['title'] === '' || mb_strlen($form['title']) > 180) {
-            $error = 'Enter a listing title up to 180 characters.';
-        } elseif ($form['brand'] === '' || mb_strlen($form['brand']) > 80) {
-            $error = 'Enter a brand up to 80 characters.';
-        } elseif ($form['model'] === '' || mb_strlen($form['model']) > 100) {
-            $error = 'Enter a model up to 100 characters.';
+        if (!valid_short_text($form['title'], 2, 180)) {
+            $error = 'Enter a listing title using letters, numbers, and standard punctuation (2–180 characters).';
+        } elseif (!valid_short_text($form['brand'], 2, 80)) {
+            $error = 'Enter a valid brand name up to 80 characters.';
+        } elseif (!valid_short_text($form['model'], 1, 100)) {
+            $error = 'Enter a valid model name up to 100 characters.';
         } elseif (!$year || $year < 1950 || $year > $currentYear + 1) {
             $error = 'Enter a model year between 1950 and ' . ($currentYear + 1) . '.';
         } elseif ($engineCc !== null && $engineCc > 65535) {
@@ -96,20 +137,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Mileage is too large.';
         } elseif (!in_array($form['bike_condition'], ['new', 'used'], true)) {
             $error = 'Choose a valid bike condition.';
-        } elseif (mb_strlen($form['description']) > 5000) {
-            $error = 'Description must be 5000 characters or fewer.';
-        } elseif ($form['city'] === '' || mb_strlen($form['city']) > 100) {
-            $error = 'Enter a city up to 100 characters.';
-        } elseif ($form['area'] === '' || mb_strlen($form['area']) > 120) {
-            $error = 'Enter an area up to 120 characters.';
+        } elseif (!valid_multiline_text($form['description'], 5000)) {
+            $error = 'Description must be 5000 characters or fewer without control characters.';
+        } elseif (!valid_place_name($form['city'], 2, 100)) {
+            $error = 'Enter a valid city name up to 100 characters.';
+        } elseif (!valid_short_text($form['area'], 2, 120)) {
+            $error = 'Enter a valid area up to 120 characters.';
         } elseif ($listingType === 'fixed') {
-            if ($price === false || $price === null || $price <= 0 || $price > 9999999999.99) {
+            if ($price === false || $price === null || !is_finite((float) $price) || $price <= 0 || $price > 9999999999.99) {
                 $error = 'Enter a valid positive price.';
             }
         } else {
-            if ($bidCount === 0 && ($startingBid === false || $startingBid === null || $startingBid <= 0 || $startingBid > 9999999999.99)) {
+            if ($bidCount === 0 && ($startingBid === false || $startingBid === null || !is_finite((float) $startingBid) || $startingBid <= 0 || $startingBid > 9999999999.99)) {
                 $error = 'Enter a valid starting bid.';
-            } elseif ($increment === false || $increment === null || $increment < 100 || $increment > 10000000) {
+            } elseif ($increment === false || $increment === null || !is_finite((float) $increment) || $increment < 100 || $increment > 10000000) {
                 $error = 'The bid increment must be between PKR 100 and PKR 10,000,000.';
             } elseif ($form['auction_end'] === '') {
                 $error = 'Choose when the auction should end.';
@@ -143,11 +184,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $storedImage = null;
+    $storedImages = [];
 
-    if ($error === '' && isset($_FILES['bike_image'])) {
+    if ($error === '') {
         try {
-            $storedImage = store_uploaded_image($_FILES['bike_image']);
+            if (isset($_FILES['bike_image'])) {
+                $storedImage = store_uploaded_image($_FILES['bike_image']);
+            }
+
+            $coverExists = $storedImage !== null || trim((string) ($listing['image_path'] ?? '')) !== '';
+            $remainingGalleryCount = count($galleryImages) - count($galleryImagesToRemove);
+            $maximumAdditionalPhotos = max(0, 8 - ($coverExists ? 1 : 0) - $remainingGalleryCount);
+            $storedImages = store_uploaded_images(
+                $_FILES['bike_images'] ?? [],
+                $maximumAdditionalPhotos
+            );
         } catch (RuntimeException $exception) {
+            if ($storedImage !== null) {
+                @unlink(PUBLIC_PATH . '/' . $storedImage);
+                $storedImage = null;
+            }
             $error = $exception->getMessage();
         }
     }
@@ -159,6 +215,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ? ($bidCount > 0 ? (float) $listing['price'] : (float) $startingBid)
                 : (float) $price;
 
+            $pdo->beginTransaction();
             $update = $pdo->prepare(
                 'UPDATE bb_bikes
                  SET title = :title,
@@ -200,6 +257,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'seller_id'       => $userId,
             ]);
 
+            $deleteImage = $pdo->prepare(
+                'DELETE FROM bb_bike_images WHERE id = :id AND bike_id = :bike_id'
+            );
+            foreach ($galleryImagesToRemove as $image) {
+                $deleteImage->execute([
+                    'id'      => (int) $image['id'],
+                    'bike_id' => $listingId,
+                ]);
+            }
+
+            $photoCountStatement = $pdo->prepare(
+                'SELECT COUNT(*) FROM bb_bike_images WHERE bike_id = :bike_id'
+            );
+            $photoCountStatement->execute(['bike_id' => $listingId]);
+            $totalPhotos = (trim((string) $imagePath) !== '' ? 1 : 0)
+                + (int) $photoCountStatement->fetchColumn()
+                + count($storedImages);
+            if ($totalPhotos > 8) {
+                throw new RuntimeException('A bike listing can have no more than 8 photos. Remove a gallery photo and try again.');
+            }
+
+            if ($storedImages !== []) {
+                $imageInsert = $pdo->prepare(
+                    'INSERT INTO bb_bike_images (bike_id, image_path, sort_order)
+                     VALUES (:bike_id, :image_path, :sort_order)'
+                );
+                $firstSortOrder = count($galleryImages) - count($galleryImagesToRemove);
+                foreach ($storedImages as $index => $imagePath) {
+                    $imageInsert->execute([
+                        'bike_id'    => $listingId,
+                        'image_path' => $imagePath,
+                        'sort_order' => $firstSortOrder + $index,
+                    ]);
+                }
+            }
+
+            $pdo->commit();
+
+            foreach ($galleryImagesToRemove as $image) {
+                $relativeImagePath = (string) $image['image_path'];
+                if (
+                    str_starts_with($relativeImagePath, 'bikes/uploads/')
+                    || str_starts_with($relativeImagePath, 'uploads/')
+                ) {
+                    $oldGalleryImage = PUBLIC_PATH . '/'
+                        . (str_starts_with($relativeImagePath, 'uploads/')
+                            ? 'bikes/' . $relativeImagePath
+                            : $relativeImagePath);
+                    if (is_file($oldGalleryImage)) {
+                        @unlink($oldGalleryImage);
+                    }
+                }
+            }
+
             if ($storedImage !== null && (
                 str_starts_with((string) $listing['image_path'], 'uploads/')
                 || str_starts_with((string) $listing['image_path'], 'bikes/uploads/')
@@ -216,12 +327,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Listing “' . $form['title'] . '” was updated.');
             redirect('seller.php?tab=listings');
         } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             if ($storedImage !== null) {
                 @unlink(PUBLIC_PATH . '/' . $storedImage);
             }
+            foreach ($storedImages as $imagePath) {
+                @unlink(PUBLIC_PATH . '/' . $imagePath);
+            }
 
-            error_log('Listing update failed: ' . $exception->getMessage());
-            $error = 'The listing could not be updated. Please try again.';
+            if (!($exception instanceof RuntimeException)) {
+                error_log('Listing update failed: ' . $exception->getMessage());
+            }
+            $error = $exception instanceof RuntimeException
+                ? $exception->getMessage()
+                : 'The listing could not be updated. Please try again.';
         }
     }
 }
@@ -331,11 +452,36 @@ require VIEW_PATH . '/header.php';
                                 <textarea class="form-control" id="description" name="description" rows="5" maxlength="5000"><?= e($form['description']) ?></textarea>
                             </div>
                             <div class="col-12">
-                                <label class="form-label" for="bike_image">Replace photo</label>
+                                <label class="form-label" for="bike_image">Replace cover photo</label>
                                 <input class="form-control" type="file" id="bike_image" name="bike_image" accept="image/jpeg,image/png,image/webp" data-image-preview="#bike-image-preview" data-max-size="5242880">
-                                <div class="form-text">JPG, PNG, or WebP, maximum 5 MB. Leave empty to keep the current photo.</div>
+                                <div class="form-text">Optional. JPG, PNG, or WebP, maximum 5 MB. Leave empty to keep the current cover.</div>
                                 <div class="bb-image-preview d-none" id="bike-image-preview"></div>
                             </div>
+                            <div class="col-12">
+                                <label class="form-label" for="bike-gallery-images">Add gallery photos</label>
+                                <input class="form-control" type="file" id="bike-gallery-images" name="bike_images[]" accept="image/jpeg,image/png,image/webp" multiple data-image-preview="#bike-gallery-preview" data-max-files="<?= $maximumAdditionalPhotos ?>" data-max-size="5242880">
+                                <div class="form-text">Maximum 8 photos per bike and 5 MB per image. Select existing gallery photos below to remove them and make room.</div>
+                                <div class="bb-image-preview d-none" id="bike-gallery-preview"></div>
+                            </div>
+                            <?php if ($galleryImages !== []): ?>
+                                <fieldset class="col-12">
+                                    <legend class="form-label">Current gallery photos</legend>
+                                    <div class="row g-3">
+                                        <?php foreach ($galleryImages as $index => $image): ?>
+                                            <?php $imageId = (int) $image['id']; ?>
+                                            <div class="col-6 col-md-4">
+                                                <label class="d-block border rounded-3 p-2 h-100" for="remove-gallery-<?= $imageId ?>">
+                                                    <img class="img-fluid rounded mb-2" src="<?= e(image_url($image['image_path'])) ?>" alt="Gallery photo <?= $index + 1 ?> of <?= count($galleryImages) ?>" loading="lazy">
+                                                    <span class="small d-flex align-items-center gap-2">
+                                                        <input class="form-check-input mt-0" type="checkbox" id="remove-gallery-<?= $imageId ?>" name="remove_gallery_images[]" value="<?= $imageId ?>" data-remove-bike-photo <?= in_array($imageId, $selectedRemoveIds, true) ? 'checked' : '' ?>>
+                                                        Remove this photo
+                                                    </span>
+                                                </label>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </fieldset>
+                            <?php endif; ?>
 
                             <div class="col-12 d-flex flex-wrap gap-2 pt-2">
                                 <button class="btn btn-danger" type="submit"><i class="bi bi-save me-1"></i>Save changes</button>

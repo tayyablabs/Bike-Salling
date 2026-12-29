@@ -10,7 +10,11 @@ final class FrontController
 {
     public function run(): void
     {
-        $path = rawurldecode((string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/'));
+        if (isset($_GET['route']) && is_string($_GET['route']) && $_GET['route'] !== '') {
+            $path = '/' . ltrim(rawurldecode($_GET['route']), '/');
+        } else {
+            $path = rawurldecode((string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/'));
+        }
         $scriptDirectory = str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php')));
         $scriptDirectory = rtrim($scriptDirectory, '/.');
 
@@ -43,6 +47,11 @@ final class FrontController
 
         if ($path === '/admin/reports/export') {
             (new ReportExportController())->export();
+            return;
+        }
+
+        if ($path === '/dashboard/export') {
+            (new DashboardExportController())->export();
             return;
         }
 

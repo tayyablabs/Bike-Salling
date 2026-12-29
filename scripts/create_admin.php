@@ -56,7 +56,8 @@ try {
              SET full_name = :full_name,
                  password_hash = :password_hash,
                  role = 'admin',
-                 status = 'active'
+                 status = 'active',
+                 email_verified_at = COALESCE(email_verified_at, NOW())
              WHERE id = :id"
         );
         $statement->execute([
@@ -67,8 +68,8 @@ try {
         echo "Administrator password reset for {$email}.\n";
     } else {
         $statement = $pdo->prepare(
-            "INSERT INTO bb_users (full_name, email, password_hash, role, status)
-             VALUES (:full_name, :email, :password_hash, 'admin', 'active')"
+            "INSERT INTO bb_users (full_name, email, password_hash, role, status, email_verified_at)
+             VALUES (:full_name, :email, :password_hash, 'admin', 'active', NOW())"
         );
         $statement->execute([
             'full_name'     => $name,

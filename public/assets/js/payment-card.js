@@ -82,11 +82,14 @@
     if (cardNumber) {
         cardNumber.addEventListener("input", function () {
             var cursor = cardNumber.selectionStart;
+            var digitsBefore = cardNumber.value.slice(0, cursor).replace(/\D+/g, "").length;
             cardNumber.value = formatCardNumber(cardNumber.value);
 
-            if (typeof cursor === "number") {
-                cardNumber.setSelectionRange(cardNumber.value.length, cardNumber.value.length);
+            var position = 0;
+            for (var seen = 0; position < cardNumber.value.length && seen < digitsBefore; position++) {
+                if (/\d/.test(cardNumber.value[position])) seen++;
             }
+            cardNumber.setSelectionRange(position, position);
 
             updatePreview();
         });

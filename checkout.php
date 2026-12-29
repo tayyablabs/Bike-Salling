@@ -50,7 +50,7 @@ require VIEW_PATH . '/header.php';
         <div>
             <span class="bb-eyebrow text-danger">SECURE CHECKOUT</span>
             <h1 class="fw-bold mb-1">Review your order</h1>
-            <p class="text-secondary mb-0">Confirm the bikes, delivery details, and inspection-first payment plan.</p>
+            <p class="text-secondary mb-0">Confirm the bikes and destination city, then review carrier-office collection quotes before payment.</p>
         </div>
         <a class="btn btn-outline-dark" href="cart.php"><i class="bi bi-arrow-left me-1"></i>Back to cart</a>
     </div>
@@ -105,7 +105,7 @@ require VIEW_PATH . '/header.php';
                 </div>
 
                 <div class="card bb-card border-0">
-                    <div class="card-header bg-transparent"><h2 class="h5 mb-0">How inspection-first delivery works</h2></div>
+                    <div class="card-header bg-transparent"><h2 class="h5 mb-0">How city-to-city bike collection works</h2></div>
                     <div class="card-body">
                         <div class="bb-trust-item">
                             <span class="bb-trust-icon"><i class="bi bi-credit-card-2-front"></i></span>
@@ -117,22 +117,22 @@ require VIEW_PATH . '/header.php';
                         <div class="bb-trust-item">
                             <span class="bb-trust-icon"><i class="bi bi-search"></i></span>
                             <div>
-                                <strong class="d-block">2. Inspect the bike at delivery</strong>
-                                <span class="small text-secondary">Check the condition, chassis/engine numbers, documents, and anything else that matters to you before paying the balance.</span>
+                                <strong class="d-block">2. Collect and inspect at the carrier office</strong>
+                                <span class="small text-secondary">The carrier transports the bike between cities. You collect it from the named transport-company office; home delivery is not included. Check the condition and documents before paying the balance.</span>
                             </div>
                         </div>
                         <div class="bb-trust-item">
                             <span class="bb-trust-icon"><i class="bi bi-check2-circle"></i></span>
                             <div>
                                 <strong class="d-block">3a. Accept and pay the balance</strong>
-                                <span class="small text-secondary">If you are happy, pay the remaining balance directly at handover. The advance is adjusted against the price.</span>
+                                <span class="small text-secondary">If you are happy after inspection, pay the remaining balance at handover. The advance is adjusted against the price.</span>
                             </div>
                         </div>
                         <div class="bb-trust-item">
                             <span class="bb-trust-icon"><i class="bi bi-arrow-counterclockwise"></i></span>
                             <div>
                                 <strong class="d-block">3b. Decline and request a refund</strong>
-                                <span class="small text-secondary">If you do not want the bike, return it at delivery, pay only the delivery fee, and your advance is refunded within <?= payment_refund_days() ?> business days.</span>
+                                <span class="small text-secondary">If you do not want the bike, follow the carrier's return process. The quoted transport fee may be non-refundable; your advance refund follows the marketplace policy.</span>
                             </div>
                         </div>
                     </div>
@@ -146,13 +146,13 @@ require VIEW_PATH . '/header.php';
                         <div class="d-grid gap-2 mb-3">
                             <div class="d-flex justify-content-between"><span class="text-secondary">Bike total</span><span><?= e(format_price($totals['bike_total'])) ?></span></div>
                             <div class="d-flex justify-content-between"><span class="text-secondary">Refundable advance</span><span><?= e(format_price($totals['advance_total'])) ?></span></div>
-                            <div class="d-flex justify-content-between"><span class="text-secondary">Delivery & inspection fee</span><span><?= e(format_price($totals['delivery_fee'])) ?></span></div>
-                            <div class="d-flex justify-content-between border-top pt-2"><span class="fw-semibold">Pay online now</span><strong class="text-danger fs-5"><?= e(format_price($totals['payable_now'])) ?></strong></div>
+                            <div class="d-flex justify-content-between"><span class="text-secondary">City-to-city carrier fee</span><span>Quote before payment</span></div>
+                            <div class="d-flex justify-content-between border-top pt-2"><span class="fw-semibold">Next step</span><strong class="text-danger">Get route quote</strong></div>
                             <div class="d-flex justify-content-between small"><span class="text-secondary">Balance after inspection</span><span><?= e(format_price($totals['balance_total'])) ?></span></div>
                         </div>
                         <div class="alert alert-warning small">
                             <i class="bi bi-info-circle me-1"></i>
-                            The delivery fee is non-refundable once the bike is dispatched. The advance is refundable if you decline at inspection.
+                            The buyer collects the bike from the carrier office in the destination city. Transport fees are confirmed before payment.
                         </div>
                         <a class="btn btn-danger btn-lg w-100" href="payment.php">
                             Continue to payment <i class="bi bi-arrow-right ms-1"></i>

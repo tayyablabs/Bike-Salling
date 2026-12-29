@@ -30,13 +30,14 @@
 /* Listing photo preview (sell.php, edit-listing.php) */
 .bb-image-preview {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.85rem;
     margin-top: 0.75rem;
     padding: 0.65rem;
-    border: 1px solid rgba(23, 23, 23, 0.1);
+    border: 1px solid var(--bb-line);
     border-radius: 0.7rem;
-    background: #fff;
+    background: var(--bb-surface);
 }
 
 .bb-image-preview-img {
@@ -61,7 +62,7 @@
 .bb-strength-bar {
     height: 0.4rem;
     border-radius: 999px;
-    background: rgba(23, 23, 23, 0.08);
+    background: var(--bb-line);
     overflow: hidden;
 }
 
@@ -91,7 +92,7 @@
 /* Admin table search toolbar */
 .bb-table-toolbar {
     padding: 0.75rem 1rem;
-    border-bottom: 1px solid rgba(23, 23, 23, 0.07);
+    border-bottom: 1px solid var(--bb-line);
 }
 
 .bb-table-toolbar .bb-table-search {
